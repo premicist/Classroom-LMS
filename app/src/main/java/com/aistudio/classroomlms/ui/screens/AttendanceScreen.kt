@@ -1,5 +1,9 @@
 package com.aistudio.classroomlms.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,18 +19,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -190,14 +200,38 @@ private fun DailyAttendanceCheckInView(
         }
     }
 
+    val context = LocalContext.current
     val allStudents = if (attendanceUiState.students.isNotEmpty()) attendanceUiState.students else uiState.students
     val allAttendance = if (attendanceUiState.attendanceRecords.isNotEmpty()) attendanceUiState.attendanceRecords else uiState.attendanceRecords
     val dateRecords = allAttendance.filter { it.date == selectedDate }
     var studentSortOrder by rememberSaveable { mutableStateOf(StudentSortOrder.NAME) }
+    var isGroupedByStatus by rememberSaveable(selectedDate) {
+        mutableStateOf(selectedDate != todayStr && dateRecords.isNotEmpty())
+    }
     val sortedStudents = allStudents.sortedByStudent(studentSortOrder) { it }
     val isCompact = LocalWindowSizeCategory.current.isCompact
     val horizontalPadding = LocalWindowSizeCategory.current.adaptiveHorizontalPadding()
     val recordMap = dateRecords.associateBy { it.studentId }
+
+    val recordedDates = remember(allAttendance, todayStr, yesterdayStr) {
+        allAttendance
+            .groupBy { it.date }
+            .keys
+            .filter { it != todayStr && it != yesterdayStr }
+            .sortedDescending()
+            .take(15)
+    }
+
+    fun shiftDate(days: Int) {
+        runCatching {
+            val parsed = dateFormat.parse(selectedDate) ?: Date()
+            val cal = Calendar.getInstance().apply {
+                time = parsed
+                add(Calendar.DAY_OF_YEAR, days)
+            }
+            onDateSelected(dateFormat.format(cal.time))
+        }
+    }
 
     val presCount = dateRecords.count { it.status == AttendanceStatus.PRESENT }
     val absCount = dateRecords.count { it.status == AttendanceStatus.ABSENT }
@@ -227,25 +261,46 @@ private fun DailyAttendanceCheckInView(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            IconButton(
+                                onClick = { shiftDate(-1) },
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                    contentDescription = "Previous Day",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
                             Icon(
                                 imageVector = Icons.Default.CalendarToday,
                                 contentDescription = "Date",
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Session Date: $selectedDate",
-                                fontSize = if (isCompact) 13.sp else 14.sp,
+                                text = selectedDate,
+                                fontSize = if (isCompact) 14.sp else 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                            IconButton(
+                                onClick = { shiftDate(1) },
+                                enabled = selectedDate < todayStr,
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = "Next Day",
+                                    tint = if (selectedDate < todayStr) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                                )
+                            }
                         }
 
                         IconButton(
                             onClick = { showDatePicker = true },
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier.size(40.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.CalendarMonth,
@@ -256,28 +311,41 @@ private fun DailyAttendanceCheckInView(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
 
-                    // Quick date toggles
-                    Row(
+                    // Quick & Recorded Back-Date Strip
+                    LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = if (isCompact) "Quick:" else "Quick Select:",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        DatePill(
-                            label = "Today",
-                            isSelected = selectedDate == todayStr,
-                            onClick = { onDateSelected(todayStr) }
-                        )
-                        DatePill(
-                            label = "Yesterday",
-                            isSelected = selectedDate == yesterdayStr,
-                            onClick = { onDateSelected(yesterdayStr) }
-                        )
+                        item {
+                            DatePill(
+                                label = "Today",
+                                isSelected = selectedDate == todayStr,
+                                onClick = { onDateSelected(todayStr) }
+                            )
+                        }
+                        item {
+                            DatePill(
+                                label = "Yesterday",
+                                isSelected = selectedDate == yesterdayStr,
+                                onClick = { onDateSelected(yesterdayStr) }
+                            )
+                        }
+                        items(recordedDates) { pastDate ->
+                            val pastCount = allAttendance.count { it.date == pastDate && it.status == AttendanceStatus.ABSENT }
+                            val shortDate = pastDate.takeLast(5) // MM-DD
+                            val label = if (pastCount > 0) "$shortDate (${pastCount}A)" else "$shortDate ✓"
+                            DatePill(
+                                label = label,
+                                isSelected = selectedDate == pastDate,
+                                onClick = {
+                                    onDateSelected(pastDate)
+                                    isGroupedByStatus = true
+                                }
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -353,8 +421,22 @@ private fun DailyAttendanceCheckInView(
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                OutlinedButton(
+                    onClick = { isGroupedByStatus = !isGroupedByStatus },
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Icon(Icons.Default.ViewList, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (isGroupedByStatus) "Roster Order" else "Group by Status",
+                        fontSize = 11.sp
+                    )
+                }
+
                 StudentSortControl(
                     order = studentSortOrder,
                     onOrderSelected = { studentSortOrder = it }
@@ -384,63 +466,191 @@ private fun DailyAttendanceCheckInView(
             }
         }
 
-        items(sortedStudents, key = { it.id }) { student ->
-            val record = recordMap[student.id]
-            val currentStatus = record?.status ?: AttendanceStatus.PRESENT
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(0.5.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+        if (isGroupedByStatus && allStudents.isNotEmpty()) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f))
                 ) {
-                    StudentAvatar(
-                        name = student.name,
-                        colorHex = student.avatarColorHex,
-                        photoPath = student.photoPath,
-                        sizeDp = 36
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = student.name,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = student.studentNumber,
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (!record?.remarks.isNullOrEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Grouped Attendance Summary", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("Absent → Late → Excused → Present", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val summary = attendanceViewModel.buildAttendanceSummaryText(selectedDate)
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("Attendance Summary", summary))
+                                Toast.makeText(context, "Summary copied to clipboard", Toast.LENGTH_SHORT).show()
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(13.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Copy", fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+
+            val groupOrder = listOf(
+                AttendanceStatus.ABSENT to Color(0xFFDC2626),
+                AttendanceStatus.LATE to Color(0xFFD97706),
+                AttendanceStatus.EXCUSED to Color(0xFF2563EB),
+                AttendanceStatus.PRESENT to Color(0xFF16A34A)
+            )
+
+            groupOrder.forEach { (statusGroup, groupColor) ->
+                val groupStudents = sortedStudents.filter {
+                    (recordMap[it.id]?.status ?: AttendanceStatus.PRESENT) == statusGroup
+                }
+                if (groupStudents.isNotEmpty()) {
+                    item(key = "header_${statusGroup.name}") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(groupColor)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Note: ${record?.remarks}",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.statusWarning
+                                text = "${statusGroup.displayName} (${groupStudents.size})",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = groupColor
                             )
                         }
                     }
 
-                    QuickAttendanceSelector(
-                        status = currentStatus,
-                        onStatusSelected = { status ->
-                            attendanceViewModel.recordAttendanceStatus(
-                                studentId = student.id,
-                                date = selectedDate,
-                                status = status
-                            )
-                        },
-                        modifier = Modifier.weight(1f)
+                    items(groupStudents, key = { "grp_${statusGroup.name}_${it.id}" }) { student ->
+                        val record = recordMap[student.id]
+                        val currentStatus = record?.status ?: AttendanceStatus.PRESENT
+                        AttendanceStudentRowCard(
+                            student = student,
+                            remarks = record?.remarks,
+                            currentStatus = currentStatus,
+                            onStatusSelected = { status ->
+                                attendanceViewModel.recordAttendanceStatus(
+                                    studentId = student.id,
+                                    date = selectedDate,
+                                    status = status
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+        } else {
+            items(sortedStudents, key = { it.id }) { student ->
+                val record = recordMap[student.id]
+                val currentStatus = record?.status ?: AttendanceStatus.PRESENT
+                AttendanceStudentRowCard(
+                    student = student,
+                    remarks = record?.remarks,
+                    currentStatus = currentStatus,
+                    onStatusSelected = { status ->
+                        attendanceViewModel.recordAttendanceStatus(
+                            studentId = student.id,
+                            date = selectedDate,
+                            status = status
+                        )
+                    }
+                )
+            }
+        }
+
+        if (allStudents.isNotEmpty()) {
+            item {
+                Spacer(modifier = Modifier.height(6.dp))
+                Button(
+                    onClick = {
+                        attendanceViewModel.submitAttendanceForDate(selectedDate)
+                        isGroupedByStatus = true
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(vertical = 12.dp)
+                ) {
+                    Icon(Icons.Default.DoneAll, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isGroupedByStatus) "Re-Submit & Refresh Groups" else "Submit Attendance",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AttendanceStudentRowCard(
+    student: com.aistudio.classroomlms.data.entity.StudentEntity,
+    remarks: String?,
+    currentStatus: AttendanceStatus,
+    onStatusSelected: (AttendanceStatus) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(0.5.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            StudentAvatar(
+                name = student.name,
+                colorHex = student.avatarColorHex,
+                photoPath = student.photoPath,
+                sizeDp = 36
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = student.name,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = student.studentNumber,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (!remarks.isNullOrEmpty()) {
+                    Text(
+                        text = "Note: $remarks",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.statusWarning
+                    )
+                }
+            }
+
+            QuickAttendanceSelector(
+                status = currentStatus,
+                onStatusSelected = onStatusSelected,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }

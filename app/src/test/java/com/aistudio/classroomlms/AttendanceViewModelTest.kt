@@ -168,4 +168,23 @@ class AttendanceViewModelTest {
         assertTrue(reportText.contains("CLASSROOM ATTENDANCE AUDIT REPORT"))
         assertTrue(reportText.contains("Alice Smith"))
     }
+
+    @Test
+    fun submitAttendanceForDateSavesRemainingPresentAndBuildsSummary() = runTest {
+        viewModel.recordAttendanceStatus(101L, targetDate, AttendanceStatus.ABSENT)
+        advanceUntilIdle()
+
+        viewModel.submitAttendanceForDate(targetDate)
+        advanceUntilIdle()
+
+        val saved = fakeAttendanceDao.getAttendanceByDateOnce(classroomId, targetDate)
+        assertEquals(3, saved.size)
+        assertEquals(AttendanceStatus.ABSENT, saved.find { it.studentId == 101L }?.status)
+        assertEquals(AttendanceStatus.PRESENT, saved.find { it.studentId == 102L }?.status)
+        assertEquals(AttendanceStatus.PRESENT, saved.find { it.studentId == 103L }?.status)
+
+        val summary = viewModel.buildAttendanceSummaryText(targetDate)
+        assertTrue(summary.contains("Present: 2 | Absent: 1"))
+        assertTrue(summary.contains("Absent: Alice Smith"))
+    }
 }

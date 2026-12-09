@@ -99,18 +99,24 @@ private fun AttendanceStatusActions(
             onClick = { onStatusSelected(AttendanceStatus.ABSENT) }
         )
         Box {
+            val isExtraStatusSelected = status == AttendanceStatus.LATE || status == AttendanceStatus.EXCUSED
+            val (extraBg, extraFg) = if (isExtraStatusSelected) {
+                status.colors()
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+            }
             Surface(
                 onClick = { menuExpanded = true },
                 enabled = isEnabled,
                 modifier = Modifier.size(buttonSize),
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                color = extraBg,
+                contentColor = extraFg
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Default.MoreVert,
-                        contentDescription = "More attendance statuses"
+                        imageVector = if (isExtraStatusSelected) status.icon() else Icons.Default.MoreVert,
+                        contentDescription = if (isExtraStatusSelected) status.displayName else "More attendance statuses"
                     )
                 }
             }
@@ -166,12 +172,11 @@ private fun AttendanceStatusButton(
 
 @Composable
 private fun AttendanceStatus.colors(): Pair<Color, Color> {
-    val colorScheme = MaterialTheme.colorScheme
     return when (this) {
-        AttendanceStatus.PRESENT -> colorScheme.statusSuccessContainer to colorScheme.statusSuccess
-        AttendanceStatus.ABSENT -> colorScheme.errorContainer to colorScheme.error
-        AttendanceStatus.LATE -> colorScheme.statusWarningContainer to colorScheme.statusWarning
-        AttendanceStatus.EXCUSED -> colorScheme.statusInfoContainer to colorScheme.statusInfo
+        AttendanceStatus.PRESENT -> Color(0xFF16A34A) to Color.White
+        AttendanceStatus.ABSENT -> Color(0xFFDC2626) to Color.White
+        AttendanceStatus.LATE -> Color(0xFFD97706) to Color.White
+        AttendanceStatus.EXCUSED -> Color(0xFF2563EB) to Color.White
     }
 }
 

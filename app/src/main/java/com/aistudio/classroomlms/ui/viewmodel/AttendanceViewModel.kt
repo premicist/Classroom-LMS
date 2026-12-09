@@ -186,6 +186,49 @@ class AttendanceViewModel(
         markAllAttendanceAs(date, AttendanceStatus.PRESENT)
     }
 
+    fun submitAttendanceForDate(date: String) {
+        val classroomId = _uiState.value.activeClassroomId ?: return
+        val students = _uiState.value.students
+        if (students.isEmpty()) return
+        viewModelScope.launch {
+            val records = students.map { s ->
+                val existing = _uiState.value.attendanceRecords.find { it.studentId == s.id && it.date == date }
+                existing ?: AttendanceRecordEntity(
+                    classroomId = classroomId,
+                    studentId = s.id,
+                    date = date,
+                    status = AttendanceStatus.PRESENT
+                )
+            }
+            attendanceDao.insertAttendanceRecords(records)
+            val presentCount = records.count { it.status == AttendanceStatus.PRESENT }
+            val absentCount = records.count { it.status == AttendanceStatus.ABSENT }
+            val lateCount = records.count { it.status == AttendanceStatus.LATE }
+            val excusedCount = records.count { it.status == AttendanceStatus.EXCUSED }
+            showToast("Submitted ($date): $presentCount Present, $absentCount Absent, $lateCount Late, $excusedCount Excused")
+        }
+    }
+
+    fun buildAttendanceSummaryText(date: String): String {
+        val state = _uiState.value
+        val className = state.activeClassroom?.name ?: "Classroom"
+        val dateRecords = state.attendanceRecords.filter { it.date == date }
+        val recordMap = dateRecords.associateBy { it.studentId }
+        val students = state.students
+        val absentNames = students.filter { recordMap[it.id]?.status == AttendanceStatus.ABSENT }.map { it.name }
+        val lateNames = students.filter { recordMap[it.id]?.status == AttendanceStatus.LATE }.map { it.name }
+        val excusedNames = students.filter { recordMap[it.id]?.status == AttendanceStatus.EXCUSED }.map { it.name }
+        val presentCount = students.count { (recordMap[it.id]?.status ?: AttendanceStatus.PRESENT) == AttendanceStatus.PRESENT }
+
+        return buildString {
+            appendLine("Attendance — $className ($date)")
+            appendLine("Present: $presentCount | Absent: ${absentNames.size} | Late: ${lateNames.size} | Excused: ${excusedNames.size}")
+            if (absentNames.isNotEmpty()) appendLine("Absent: ${absentNames.joinToString(", ")}")
+            if (lateNames.isNotEmpty()) appendLine("Late: ${lateNames.joinToString(", ")}")
+            if (excusedNames.isNotEmpty()) appendLine("Excused: ${excusedNames.joinToString(", ")}")
+        }.trim()
+    }
+
     fun recordHomeworkStatus(studentId: Long, topic: String, date: String, status: HomeworkStatus) {
         val classroomId = _uiState.value.activeClassroomId ?: return
         viewModelScope.launch {
