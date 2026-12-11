@@ -20,6 +20,7 @@ import com.aistudio.classroomlms.data.dao.LiveAssessmentDao
 import com.aistudio.classroomlms.data.dao.PlannerDao
 import com.aistudio.classroomlms.data.dao.StudentDao
 import com.aistudio.classroomlms.data.dao.SubmissionDao
+import com.aistudio.classroomlms.data.dao.WebSubmissionDao
 import com.aistudio.classroomlms.data.entity.AcademicEventEntity
 import com.aistudio.classroomlms.data.entity.AssignmentEntity
 import com.aistudio.classroomlms.data.entity.ClassroomActivityEntity
@@ -38,6 +39,7 @@ import com.aistudio.classroomlms.data.entity.LessonPlanSessionEntity
 import com.aistudio.classroomlms.data.entity.LiveAssessmentEntity
 import com.aistudio.classroomlms.data.entity.StudentEntity
 import com.aistudio.classroomlms.data.entity.SubmissionEntity
+import com.aistudio.classroomlms.data.entity.WebSubmissionEntity
 import net.sqlcipher.database.SupportFactory
 
 @Database(
@@ -59,9 +61,10 @@ import net.sqlcipher.database.SupportFactory
         ExamMarkEntity::class,
         AcademicEventEntity::class,
         SchoolEntity::class,
-        ClassroomActivityEntity::class
+        ClassroomActivityEntity::class,
+        WebSubmissionEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = true,
 )
 @TypeConverters(Converters::class, com.aistudio.classroomlms.data.entity.Converters::class)
@@ -81,6 +84,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun academicEventDao(): AcademicEventDao
     abstract fun schoolDao(): SchoolDao
     abstract fun classroomActivityDao(): ClassroomActivityDao
+    abstract fun webSubmissionDao(): WebSubmissionDao
 
     companion object {
         @Volatile
@@ -110,7 +114,8 @@ abstract class AppDatabase : RoomDatabase() {
                         Migrations.MIGRATION_9_10,
                         Migrations.MIGRATION_10_11,
                         Migrations.MIGRATION_11_12,
-                        Migrations.MIGRATION_12_13
+                        Migrations.MIGRATION_12_13,
+                        Migrations.MIGRATION_13_14
                     )
 
                     if (BuildConfig.DEBUG) {

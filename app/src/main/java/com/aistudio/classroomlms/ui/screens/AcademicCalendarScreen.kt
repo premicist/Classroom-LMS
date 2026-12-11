@@ -1,6 +1,9 @@
 package com.aistudio.classroomlms.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,10 +23,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Delete
@@ -38,23 +44,30 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -62,8 +75,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aistudio.classroomlms.data.entity.AcademicEventCategory
 import com.aistudio.classroomlms.data.entity.AcademicEventEntity
 import com.aistudio.classroomlms.ui.viewmodel.AcademicCalendarViewModel
+import com.aistudio.classroomlms.util.BsCalendarCell
 import com.aistudio.classroomlms.util.NepaliDateConverter
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -77,6 +92,14 @@ fun AcademicCalendarScreen(
 
     val uiState by calendarViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0 = BS+AD Month Grid, 1 = All Events
+
+    val todayBs = remember { NepaliDateConverter.adToBs(Calendar.getInstance()) }
+    var viewBsYear by rememberSaveable { mutableIntStateOf(todayBs?.year ?: 2083) }
+    var viewBsMonth by rememberSaveable { mutableIntStateOf(todayBs?.month ?: 1) }
+    var selectedAdDate by rememberSaveable {
+        mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()))
+    }
 
     LaunchedEffect(uiState.userNotificationMessage) {
         uiState.userNotificationMessage?.let { msg ->
@@ -98,7 +121,7 @@ fun AcademicCalendarScreen(
                     Column {
                         Text("Academic Year & Calendar", fontWeight = FontWeight.Bold, fontSize = 17.sp)
                         Text(
-                            "Holidays, festival breaks, exam windows & events",
+                            "BS + AD Calendar, holidays, exams & events",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -112,7 +135,13 @@ fun AcademicCalendarScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { calendarViewModel.openAddEvent() }) {
+            FloatingActionButton(
+                onClick = {
+                    calendarViewModel.openAddEvent(
+                        prefillDate = if (selectedTab == 0) selectedAdDate else ""
+                    )
+                }
+            ) {
                 Icon(Icons.Default.Add, contentDescription = "Add Event")
             }
         }
@@ -122,64 +151,117 @@ fun AcademicCalendarScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            // Compact Category Filter Strip
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                FilterChip(
-                    selected = uiState.selectedCategory == null,
-                    onClick = { calendarViewModel.selectCategoryFilter(null) },
-                    label = { Text("All (${uiState.events.size})", fontSize = 11.sp) },
-                    modifier = Modifier.height(30.dp)
+            TabRow(selectedTabIndex = selectedTab) {
+                Tab(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    text = { Text("BS + AD Month", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                 )
-                AcademicEventCategory.entries.forEach { cat ->
-                    FilterChip(
-                        selected = uiState.selectedCategory == cat,
-                        onClick = { calendarViewModel.selectCategoryFilter(cat) },
-                        label = { Text("${cat.emoji} ${cat.displayName}", fontSize = 11.sp) },
-                        modifier = Modifier.height(30.dp)
-                    )
-                }
+                Tab(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    text = { Text("All Events (${uiState.events.size})", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                )
             }
 
-            if (filteredEvents.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(24.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.CalendarMonth,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(48.dp)
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text("No Academic Events Planned", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            "Add holidays, festival breaks, or exam windows. Upcoming dates automatically appear in your Morning Briefing.",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+            if (selectedTab == 0) {
+                BsAdMonthCalendarTab(
+                    bsYear = viewBsYear,
+                    bsMonth = viewBsMonth,
+                    selectedAdDate = selectedAdDate,
+                    events = uiState.events,
+                    onPrevMonth = {
+                        if (viewBsMonth == 1) {
+                            if (viewBsYear > 2070) {
+                                viewBsYear -= 1
+                                viewBsMonth = 12
+                            }
+                        } else {
+                            viewBsMonth -= 1
+                        }
+                    },
+                    onNextMonth = {
+                        if (viewBsMonth == 12) {
+                            if (viewBsYear < 2095) {
+                                viewBsYear += 1
+                                viewBsMonth = 1
+                            }
+                        } else {
+                            viewBsMonth += 1
+                        }
+                    },
+                    onToday = {
+                        todayBs?.let {
+                            viewBsYear = it.year
+                            viewBsMonth = it.month
+                        }
+                        selectedAdDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                    },
+                    onSelectDay = { cell -> selectedAdDate = cell.adDateStr },
+                    onAddEventForDay = { calendarViewModel.openAddEvent(selectedAdDate) },
+                    onEditEvent = { calendarViewModel.openEditEvent(it) },
+                    onDeleteEvent = { calendarViewModel.deleteEvent(it) }
+                )
+            } else {
+                // Compact Category Filter Strip
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = uiState.selectedCategory == null,
+                        onClick = { calendarViewModel.selectCategoryFilter(null) },
+                        label = { Text("All (${uiState.events.size})", fontSize = 11.sp) },
+                        modifier = Modifier.height(30.dp)
+                    )
+                    AcademicEventCategory.entries.forEach { cat ->
+                        FilterChip(
+                            selected = uiState.selectedCategory == cat,
+                            onClick = { calendarViewModel.selectCategoryFilter(cat) },
+                            label = { Text("${cat.emoji} ${cat.displayName}", fontSize = 11.sp) },
+                            modifier = Modifier.height(30.dp)
                         )
                     }
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(filteredEvents, key = { it.id }) { event ->
-                        AcademicEventCard(
-                            event = event,
-                            onEdit = { calendarViewModel.openEditEvent(event) },
-                            onDelete = { calendarViewModel.deleteEvent(event) }
-                        )
+
+                if (filteredEvents.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(24.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.CalendarMonth,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text("No Academic Events Planned", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                "Add holidays, festival breaks, or exam windows. Upcoming dates automatically appear in your Morning Briefing.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(filteredEvents, key = { it.id }) { event ->
+                            AcademicEventCard(
+                                event = event,
+                                onEdit = { calendarViewModel.openEditEvent(event) },
+                                onDelete = { calendarViewModel.deleteEvent(event) }
+                            )
+                        }
                     }
                 }
             }
@@ -189,9 +271,270 @@ fun AcademicCalendarScreen(
     if (uiState.isAddEditDialogOpen) {
         AddEditAcademicEventDialog(
             initialEvent = uiState.editingEvent,
+            prefillDate = uiState.prefillDate,
             onDismiss = { calendarViewModel.closeDialog() },
             onSave = { event -> calendarViewModel.saveEvent(event) }
         )
+    }
+}
+
+@Composable
+private fun BsAdMonthCalendarTab(
+    bsYear: Int,
+    bsMonth: Int,
+    selectedAdDate: String,
+    events: List<AcademicEventEntity>,
+    onPrevMonth: () -> Unit,
+    onNextMonth: () -> Unit,
+    onToday: () -> Unit,
+    onSelectDay: (BsCalendarCell) -> Unit,
+    onAddEventForDay: () -> Unit,
+    onEditEvent: (AcademicEventEntity) -> Unit,
+    onDeleteEvent: (AcademicEventEntity) -> Unit
+) {
+    val cells = remember(bsYear, bsMonth) {
+        NepaliDateConverter.buildBsMonthGrid(bsYear, bsMonth)
+    }
+    val bsMonthName = NepaliDateConverter.nepaliMonthsDevanagari.getOrElse(bsMonth - 1) { "" }
+    val bsYearDeva = NepaliDateConverter.toDevanagariDigits(bsYear.toString())
+
+    val adRangeLabel = remember(cells) {
+        if (cells.isEmpty()) ""
+        else {
+            val iso = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val mmmY = SimpleDateFormat("MMM yyyy", Locale.US)
+            val first = runCatching { iso.parse(cells.first().adDateStr)?.let { mmmY.format(it) } }.getOrNull() ?: ""
+            val last = runCatching { iso.parse(cells.last().adDateStr)?.let { mmmY.format(it) } }.getOrNull() ?: ""
+            if (first == last) first else "$first / $last"
+        }
+    }
+
+    val leadingBlanks = (cells.firstOrNull()?.dayOfWeekIndex ?: Calendar.SUNDAY) - Calendar.SUNDAY
+    val gridSlots: List<BsCalendarCell?> = remember(cells, leadingBlanks) {
+        List(leadingBlanks) { null } + cells
+    }
+    val weeks = remember(gridSlots) { gridSlots.chunked(7) }
+    val dayHeaders = listOf("आइत", "सोम", "मंगल", "बुध", "बिही", "शुक्र", "शनि")
+
+    val selectedDayEvents = remember(events, selectedAdDate) {
+        events.filter { selectedAdDate >= it.startDate && selectedAdDate <= it.endDate }
+    }
+    val selectedBsLabel = remember(selectedAdDate) {
+        NepaliDateConverter.adDateStringToBsDevanagari(selectedAdDate, includeWeekday = true)
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // Month Header + Navigation
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(modifier = Modifier.padding(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        IconButton(onClick = onPrevMonth, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous BS Month")
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "$bsMonthName $bsYearDeva (वि.सं.)",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 16.sp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            if (adRangeLabel.isNotBlank()) {
+                                Text(
+                                    text = adRangeLabel,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(
+                                onClick = onToday,
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text("Today", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                            IconButton(onClick = onNextMonth, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next BS Month")
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    // Weekday headers
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        dayHeaders.forEachIndexed { idx, label ->
+                            Text(
+                                text = label,
+                                modifier = Modifier.weight(1f),
+                                textAlign = TextAlign.Center,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (idx == 6) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    // 7-Column BS + AD Day Cells
+                    weeks.forEach { week ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            for (i in 0 until 7) {
+                                val cell = week.getOrNull(i)
+                                if (cell == null) {
+                                    Spacer(modifier = Modifier.weight(1f).height(48.dp))
+                                } else {
+                                    val dayEvents = events.filter { cell.adDateStr >= it.startDate && cell.adDateStr <= it.endDate }
+                                    val isHoliday = cell.dayOfWeekIndex == Calendar.SATURDAY ||
+                                        dayEvents.any {
+                                            it.category == AcademicEventCategory.HOLIDAY ||
+                                                it.category == AcademicEventCategory.FESTIVAL_BREAK
+                                        }
+                                    val isSelected = cell.adDateStr == selectedAdDate
+
+                                    val bgColor = when {
+                                        isSelected -> MaterialTheme.colorScheme.primary
+                                        cell.isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                        dayEvents.isNotEmpty() -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
+                                        else -> Color.Transparent
+                                    }
+                                    val bsTextColor = when {
+                                        isSelected -> MaterialTheme.colorScheme.onPrimary
+                                        isHoliday -> MaterialTheme.colorScheme.error
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    }
+                                    val adTextColor = when {
+                                        isSelected -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(bgColor)
+                                            .then(
+                                                if (cell.isToday && !isSelected) {
+                                                    Modifier.border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
+                                            .clickable { onSelectDay(cell) }
+                                            .padding(vertical = 3.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(
+                                                text = NepaliDateConverter.toDevanagariDigits(cell.bsDay.toString()),
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = bsTextColor,
+                                                lineHeight = 14.sp
+                                            )
+                                            Text(
+                                                text = cell.adShortLabel,
+                                                fontSize = 8.5.sp,
+                                                color = adTextColor,
+                                                lineHeight = 10.sp
+                                            )
+                                            if (dayEvents.isNotEmpty()) {
+                                                Spacer(modifier = Modifier.height(1.dp))
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(5.dp)
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                            if (isSelected) MaterialTheme.colorScheme.onPrimary
+                                                            else if (isHoliday) MaterialTheme.colorScheme.error
+                                                            else MaterialTheme.colorScheme.primary
+                                                        )
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Selected Day Panel
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (selectedBsLabel.isNotBlank()) "$selectedBsLabel (वि.सं.)" else selectedAdDate,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "AD: $selectedAdDate",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onAddEventForDay,
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Add Event", fontSize = 11.sp)
+                }
+            }
+        }
+
+        if (selectedDayEvents.isEmpty()) {
+            item {
+                Text(
+                    text = "No events or holidays on this date.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
+        } else {
+            items(selectedDayEvents, key = { "day_${it.id}" }) { ev ->
+                AcademicEventCard(
+                    event = ev,
+                    onEdit = { onEditEvent(ev) },
+                    onDelete = { onDeleteEvent(ev) }
+                )
+            }
+        }
     }
 }
 
@@ -288,16 +631,17 @@ private fun AcademicEventCard(
 @Composable
 private fun AddEditAcademicEventDialog(
     initialEvent: AcademicEventEntity?,
+    prefillDate: String = "",
     onDismiss: () -> Unit,
     onSave: (AcademicEventEntity) -> Unit
 ) {
     val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false } }
-    val todayStr = remember { dateFormat.format(Date()) }
+    val defaultDate = remember(prefillDate) { prefillDate.ifBlank { dateFormat.format(Date()) } }
 
     var title by remember { mutableStateOf(initialEvent?.title.orEmpty()) }
     var category by remember { mutableStateOf(initialEvent?.category ?: AcademicEventCategory.HOLIDAY) }
-    var startDate by remember { mutableStateOf(initialEvent?.startDate ?: todayStr) }
-    var endDate by remember { mutableStateOf(initialEvent?.endDate ?: todayStr) }
+    var startDate by remember { mutableStateOf(initialEvent?.startDate ?: defaultDate) }
+    var endDate by remember { mutableStateOf(initialEvent?.endDate ?: defaultDate) }
     var academicYearLabel by remember { mutableStateOf(initialEvent?.academicYearLabel ?: "२०८३ / 2026-27") }
     var notes by remember { mutableStateOf(initialEvent?.notes.orEmpty()) }
 

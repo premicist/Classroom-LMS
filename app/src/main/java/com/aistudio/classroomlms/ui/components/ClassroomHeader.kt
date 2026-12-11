@@ -121,8 +121,14 @@ fun ClassroomHeader(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
+                        val subtitleParts = listOfNotNull(
+                            activeClassroom?.subject?.takeIf { it.isNotBlank() },
+                            activeClassroom?.gradeLevel?.takeIf { it.isNotBlank() },
+                            activeClassroom?.roomNumber?.takeIf { it.isNotBlank() },
+                            activeClassroom?.scheduleInfo?.takeIf { it.isNotBlank() }
+                        )
                         Text(
-                            text = "${activeClassroom?.subject ?: ""} • ${activeClassroom?.gradeLevel ?: ""}",
+                            text = subtitleParts.joinToString(" • "),
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -197,52 +203,6 @@ fun ClassroomHeader(
                                 color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                    }
-                }
-            }
-
-            // Schedule & Room Banner
-            if (activeClassroom != null && (activeClassroom.roomNumber.isNotEmpty() || activeClassroom.scheduleInfo.isNotEmpty())) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (activeClassroom.roomNumber.isNotEmpty()) {
-                        Icon(
-                            imageVector = Icons.Default.MeetingRoom,
-                            contentDescription = "Room",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = activeClassroom.roomNumber,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                    }
-                    if (activeClassroom.scheduleInfo.isNotEmpty()) {
-                        Icon(
-                            imageVector = Icons.Default.Schedule,
-                            contentDescription = "Schedule",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = activeClassroom.scheduleInfo,
-                            fontSize = 10.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
                 }
             }

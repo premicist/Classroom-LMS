@@ -33,4 +33,18 @@ class NepaliDateConverterTest {
         assertEquals("Good Afternoon", NepaliDateConverter.getTimeBasedGreeting(14))
         assertEquals("Good Evening", NepaliDateConverter.getTimeBasedGreeting(19))
     }
+
+    @Test
+    fun `bsToAd and buildBsMonthGrid round-trip accurately`() {
+        val adAnchor = NepaliDateConverter.bsToAd(2070, 1, 1)
+        assertNotNull(adAnchor)
+        assertEquals(2013, adAnchor!!.get(Calendar.YEAR))
+        assertEquals(Calendar.APRIL, adAnchor.get(Calendar.MONTH))
+        assertEquals(14, adAnchor.get(Calendar.DAY_OF_MONTH))
+
+        val grid = NepaliDateConverter.buildBsMonthGrid(2083, 8) // Mangsir 2083
+        assertEquals(29, grid.size)
+        assertEquals(1, grid.first().bsDay)
+        assertEquals(29, grid.last().bsDay)
+    }
 }

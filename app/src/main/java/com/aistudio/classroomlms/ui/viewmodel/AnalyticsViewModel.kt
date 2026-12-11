@@ -90,7 +90,8 @@ class AnalyticsViewModel @Inject constructor(
                             submissionDao.getSubmissionsByClassroom(classroomId),
                             attendanceDao.getAttendanceForClassroom(classroomId),
                             homeworkRecordDao.getAllHomeworkRecordsForClassroom(classroomId),
-                            interventionDao.getInterventionsByClassroom(classroomId)
+                            interventionDao.getInterventionsByClassroom(classroomId),
+                            preferencesManager.termWeightConfigFlow
                         ) { args: Array<Any?> ->
                             @Suppress("UNCHECKED_CAST")
                             FullData(
@@ -101,11 +102,12 @@ class AnalyticsViewModel @Inject constructor(
                                 submissions = args[4] as List<SubmissionEntity>,
                                 attendance = args[5] as List<AttendanceRecordEntity>,
                                 homeworks = args[6] as List<HomeworkRecordEntity>,
-                                interventions = args[7] as List<InterventionEntity>
+                                interventions = args[7] as List<InterventionEntity>,
+                                termWeightConfig = args[8] as TermWeightConfig
                             )
                         }
                     } else {
-                        flowOf(FullData(emptyList(), null, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()))
+                        flowOf(FullData(emptyList(), null, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), TermWeightConfig()))
                     }
                 }
                 .collect { data ->
@@ -116,7 +118,7 @@ class AnalyticsViewModel @Inject constructor(
                             submissions = data.submissions,
                             homeworks = data.homeworks,
                             attendance = data.attendance,
-                            termWeightConfig = TermWeightConfig()
+                            termWeightConfig = data.termWeightConfig
                         )
                         val a = ClassroomAnalyticsEngine.computeClassAnalytics(
                             summaries = s,
@@ -155,7 +157,8 @@ class AnalyticsViewModel @Inject constructor(
         val submissions: List<SubmissionEntity>,
         val attendance: List<AttendanceRecordEntity>,
         val homeworks: List<HomeworkRecordEntity>,
-        val interventions: List<InterventionEntity>
+        val interventions: List<InterventionEntity>,
+        val termWeightConfig: TermWeightConfig
     )
 
     fun openGenerateReportDialog() {

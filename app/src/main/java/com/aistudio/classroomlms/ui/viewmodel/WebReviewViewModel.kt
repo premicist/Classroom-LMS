@@ -1,0 +1,295 @@
+package com.aistudio.classroomlms.ui.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.aistudio.classroomlms.data.dao.ClassroomDao
+import com.aistudio.classroomlms.data.dao.ExamDao
+import com.aistudio.classroomlms.data.dao.StudentDao
+import com.aistudio.classroomlms.data.dao.WebSubmissionDao
+import com.aistudio.classroomlms.data.database.PreferencesManager
+import com.aistudio.classroomlms.data.entity.ClassroomEntity
+import com.aistudio.classroomlms.data.entity.ExamEntity
+import com.aistudio.classroomlms.data.entity.ExamMarkEntity
+import com.aistudio.classroomlms.data.entity.StudentEntity
+import com.aistudio.classroomlms.data.entity.WebSubmissionEntity
+import com.aistudio.classroomlms.data.repository.WebExamSyncRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+enum class WebSourceFilter(val label: String) {
+    ALL("All"),
+    PRACTICE("Practice"),
+    SCHEDULED("Scheduled Tests")
+}
+
+data class WebReviewUiState(
+    val submissions: List<WebSubmissionEntity> = emptyList(),
+    val sourceFilter: WebSourceFilter = WebSourceFilter.ALL,
+    val searchQuery: String = "",
+    val activeClassroom: ClassroomEntity? = null,
+    val linkedWebClass: String = "",
+    val linkedWebSection: String = "",
+    val classroomExams: List<ExamEntity> = emptyList(),
+    val classroomStudents: List<StudentEntity> = emptyList(),
+    val selectedSubmission: WebSubmissionEntity? = null,
+    val practiceUrl: String = PreferencesManager.DEFAULT_PRACTICE_URL,
+    val scheduledUrl: String = PreferencesManager.DEFAULT_SCHEDULED_URL,
+    val teacherPin: String = PreferencesManager.DEFAULT_TEACHER_PIN,
+    val isSyncing: Boolean = false,
+    val isPushingRoster: Boolean = false,
+    val isSavingGrade: Boolean = false,
+    val statusMessage: String? = null,
+    val errorMessage: String? = null
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class WebReviewViewModel @Inject constructor(
+    private val webSyncRepository: WebExamSyncRepository,
+    private val webSubmissionDao: WebSubmissionDao,
+    private val classroomDao: ClassroomDao,
+    private val examDao: ExamDao,
+    private val studentDao: StudentDao,
+    private val preferencesManager: PreferencesManager
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(WebReviewUiState())
+    val uiState: StateFlow<WebReviewUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val classroomDataFlow = preferencesManager.activeClassroomIdFlow.flatMapLatest { classroomId ->
+                if (classroomId != null) {
+                    combine(
+                        classroomDao.getClassroomById(classroomId),
+                        examDao.getExamsForClassroom(classroomId),
+                        studentDao.getStudentsByClassroom(classroomId),
+                        preferencesManager.classroomWebMappingFlow(classroomId)
+                    ) { classroom, exams, students, mapping ->
+                        Quadruple(classroom, exams, students, mapping)
+                    }
+                } else {
+                    flowOf(Quadruple(null, emptyList(), emptyList(), "" to ""))
+                }
+            }
+
+            combine(
+                webSubmissionDao.getAllSubmissions(),
+                classroomDataFlow,
+                preferencesManager.webPracticeUrlFlow,
+                preferencesManager.webScheduledUrlFlow,
+                preferencesManager.webTeacherPinFlow
+            ) { submissions, (classroom, exams, students, mapping), practiceUrl, scheduledUrl, pin ->
+                WebReviewUiState(
+                    submissions = submissions,
+                    sourceFilter = _uiState.value.sourceFilter,
+                    searchQuery = _uiState.value.searchQuery,
+                    activeClassroom = classroom,
+                    linkedWebClass = mapping.first,
+                    linkedWebSection = mapping.second,
+                    classroomExams = exams,
+                    classroomStudents = students,
+                    selectedSubmission = _uiState.value.selectedSubmission?.let { sel ->
+                        submissions.find { it.id == sel.id } ?: sel
+                    },
+                    practiceUrl = practiceUrl,
+                    scheduledUrl = scheduledUrl,
+                    teacherPin = pin,
+                    isSyncing = _uiState.value.isSyncing,
+                    isPushingRoster = _uiState.value.isPushingRoster,
+                    isSavingGrade = _uiState.value.isSavingGrade,
+                    statusMessage = _uiState.value.statusMessage,
+                    errorMessage = _uiState.value.errorMessage
+                )
+            }.collect { next ->
+                _uiState.value = next
+            }
+        }
+    }
+
+    fun setSourceFilter(filter: WebSourceFilter) {
+        _uiState.update { it.copy(sourceFilter = filter) }
+    }
+
+    fun setSearchQuery(query: String) {
+        _uiState.update { it.copy(searchQuery = query) }
+    }
+
+    fun openSubmission(submission: WebSubmissionEntity) {
+        _uiState.update { it.copy(selectedSubmission = submission, errorMessage = null, statusMessage = null) }
+    }
+
+    fun closeSubmission() {
+        _uiState.update { it.copy(selectedSubmission = null) }
+    }
+
+    fun clearMessages() {
+        _uiState.update { it.copy(statusMessage = null, errorMessage = null) }
+    }
+
+    fun saveWebConfig(practiceUrl: String, scheduledUrl: String, pin: String) {
+        viewModelScope.launch {
+            preferencesManager.saveWebSyncConfig(practiceUrl, scheduledUrl, pin)
+            _uiState.update { it.copy(statusMessage = "Web sync settings saved.", errorMessage = null) }
+        }
+    }
+
+    fun linkClassroomToWeb(studentClass: String, section: String) {
+        val classroomId = _uiState.value.activeClassroom?.id ?: return
+        viewModelScope.launch {
+            preferencesManager.saveClassroomWebMapping(classroomId, studentClass, section)
+            _uiState.update {
+                it.copy(
+                    statusMessage = "Classroom linked to Class ${studentClass.trim()} · Section ${section.trim()}.",
+                    errorMessage = null
+                )
+            }
+        }
+    }
+
+    fun syncAllSubmissions() {
+        val state = _uiState.value
+        if (state.isSyncing) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSyncing = true, statusMessage = null, errorMessage = null) }
+            val practiceRes = webSyncRepository.fetchPracticeSubmissions(state.practiceUrl, state.teacherPin)
+            val scheduledRes = webSyncRepository.fetchScheduledSubmissions(state.scheduledUrl, state.teacherPin)
+
+            val pCount = practiceRes.getOrNull()
+            val sCount = scheduledRes.getOrNull()
+            val errors = listOfNotNull(practiceRes.exceptionOrNull()?.message, scheduledRes.exceptionOrNull()?.message)
+
+            if (errors.isEmpty()) {
+                _uiState.update {
+                    it.copy(
+                        isSyncing = false,
+                        statusMessage = "Synced ${pCount ?: 0} practice & ${sCount ?: 0} scheduled submissions."
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isSyncing = false,
+                        errorMessage = errors.joinToString(" | ")
+                    )
+                }
+            }
+        }
+    }
+
+    fun pushRosterToWeb(studentClass: String, section: String) {
+        val state = _uiState.value
+        if (state.isPushingRoster) return
+        val students = state.classroomStudents
+        if (students.isEmpty()) {
+            _uiState.update { it.copy(errorMessage = "No students in the active classroom to sync.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isPushingRoster = true, statusMessage = null, errorMessage = null) }
+            val result = webSyncRepository.syncRosterToWeb(
+                scheduledUrl = state.scheduledUrl,
+                pin = state.teacherPin,
+                studentClass = studentClass,
+                section = section,
+                students = students
+            )
+            result.onSuccess { count ->
+                state.activeClassroom?.id?.let { cid ->
+                    preferencesManager.saveClassroomWebMapping(cid, studentClass, section)
+                }
+                _uiState.update {
+                    it.copy(
+                        isPushingRoster = false,
+                        statusMessage = "Pushed $count students ($studentClass - $section) to Scheduled Tests roster."
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(isPushingRoster = false, errorMessage = err.message ?: "Roster sync failed")
+                }
+            }
+        }
+    }
+
+    fun saveGradeAndOptionalExamMark(
+        submission: WebSubmissionEntity,
+        grade: String,
+        remarks: String,
+        targetExamId: Long?,
+        targetStudentId: Long?
+    ) {
+        val state = _uiState.value
+        if (state.isSavingGrade) return
+        val scriptUrl = if (submission.sourceType == "PRACTICE") state.practiceUrl else state.scheduledUrl
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSavingGrade = true, statusMessage = null, errorMessage = null) }
+            val sheetRes = webSyncRepository.saveGradeToSheet(
+                scriptUrl = scriptUrl,
+                pin = state.teacherPin,
+                submission = submission,
+                grade = grade,
+                remarks = remarks
+            )
+
+            if (targetExamId != null && targetStudentId != null) {
+                val numericMark = grade.trim().toDoubleOrNull()
+                if (numericMark != null) {
+                    val existing = examDao.getMarksForExamOnce(targetExamId)
+                        .find { it.studentId == targetStudentId }
+                    if (existing != null) {
+                        examDao.updateMark(
+                            existing.copy(
+                                marksObtained = numericMark,
+                                remarks = remarks.trim(),
+                                isAbsent = false,
+                                updatedAt = System.currentTimeMillis()
+                            )
+                        )
+                    } else {
+                        examDao.insertMark(
+                            ExamMarkEntity(
+                                examId = targetExamId,
+                                studentId = targetStudentId,
+                                marksObtained = numericMark,
+                                remarks = remarks.trim(),
+                                isAbsent = false
+                            )
+                        )
+                    }
+                }
+            }
+
+            sheetRes.onSuccess {
+                _uiState.update {
+                    it.copy(
+                        isSavingGrade = false,
+                        statusMessage = "Saved grade to Google Sheet" +
+                            if (targetExamId != null && grade.trim().toDoubleOrNull() != null) " & Exam Markbook." else "."
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(isSavingGrade = false, errorMessage = err.message ?: "Failed to save grade")
+                }
+            }
+        }
+    }
+}
+
+private data class Quadruple<A, B, C, D>(
+    val first: A,
+    val second: B,
+    val third: C,
+    val fourth: D
+)

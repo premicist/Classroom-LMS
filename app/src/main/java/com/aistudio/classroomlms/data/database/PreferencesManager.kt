@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.aistudio.classroomlms.data.entity.TermWeightConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -44,6 +45,19 @@ open class PreferencesManager @Inject constructor(@ApplicationContext private va
         val WEIGHT_QUIZ = doublePreferencesKey("weight_quiz")
         val WEIGHT_PROJECT = doublePreferencesKey("weight_project")
         val WEIGHT_EXAM = doublePreferencesKey("weight_exam")
+        val TERM_WEIGHT_1 = doublePreferencesKey("term_weight_1")
+        val TERM_WEIGHT_2 = doublePreferencesKey("term_weight_2")
+        val TERM_WEIGHT_FINAL = doublePreferencesKey("term_weight_final")
+        val TERM_WEIGHT_ENABLED = booleanPreferencesKey("term_weight_enabled")
+        val WEB_PRACTICE_URL = stringPreferencesKey("web_practice_script_url")
+        val WEB_SCHEDULED_URL = stringPreferencesKey("web_scheduled_script_url")
+        val WEB_TEACHER_PIN = stringPreferencesKey("web_teacher_pin")
+
+        const val DEFAULT_PRACTICE_URL =
+            "https://script.google.com/macros/s/AKfycbxIlDtB6Y73t1Akqx_ZaA3r69Ci_3XUnBwmbOQyTFbO2Akn5i4J8O0vEGM0rW44Atp1_A/exec"
+        const val DEFAULT_SCHEDULED_URL =
+            "https://script.google.com/macros/s/AKfycbxkmxsxOuw6j1OBP1y-EVWRYE2d5h398bk4svu-_QnCrKkNetnRysrYsHnoK50dn6ix6w/exec"
+        const val DEFAULT_TEACHER_PIN = "econ2026"
     }
 
     open val activeClassroomIdFlow: Flow<Long?> = context.dataStore.data
@@ -116,6 +130,61 @@ open class PreferencesManager @Inject constructor(@ApplicationContext private va
             preferences[WEIGHT_QUIZ] = settings.quizWeight
             preferences[WEIGHT_PROJECT] = settings.projectWeight
             preferences[WEIGHT_EXAM] = settings.examWeight
+        }
+    }
+
+    open val termWeightConfigFlow: Flow<TermWeightConfig> = context.dataStore.data
+        .map { preferences ->
+            TermWeightConfig(
+                term1Weight = preferences[TERM_WEIGHT_1] ?: 25.0,
+                term2Weight = preferences[TERM_WEIGHT_2] ?: 25.0,
+                finalExamWeight = preferences[TERM_WEIGHT_FINAL] ?: 50.0,
+                isEnabled = preferences[TERM_WEIGHT_ENABLED] ?: false
+            )
+        }
+
+    @Suppress("DEPRECATION")
+    open suspend fun saveTermWeightConfig(config: TermWeightConfig) {
+        context.dataStore.edit { preferences ->
+            preferences[TERM_WEIGHT_1] = config.term1Weight
+            preferences[TERM_WEIGHT_2] = config.term2Weight
+            preferences[TERM_WEIGHT_FINAL] = config.finalExamWeight
+            preferences[TERM_WEIGHT_ENABLED] = config.isEnabled
+        }
+    }
+
+    open val webPracticeUrlFlow: Flow<String> = context.dataStore.data
+        .map { it[WEB_PRACTICE_URL] ?: DEFAULT_PRACTICE_URL }
+
+    open val webScheduledUrlFlow: Flow<String> = context.dataStore.data
+        .map { it[WEB_SCHEDULED_URL] ?: DEFAULT_SCHEDULED_URL }
+
+    open val webTeacherPinFlow: Flow<String> = context.dataStore.data
+        .map { it[WEB_TEACHER_PIN] ?: DEFAULT_TEACHER_PIN }
+
+    @Suppress("DEPRECATION")
+    open suspend fun saveWebSyncConfig(practiceUrl: String, scheduledUrl: String, teacherPin: String) {
+        context.dataStore.edit { preferences ->
+            preferences[WEB_PRACTICE_URL] = practiceUrl.trim()
+            preferences[WEB_SCHEDULED_URL] = scheduledUrl.trim()
+            preferences[WEB_TEACHER_PIN] = teacherPin.trim()
+        }
+    }
+
+    open fun classroomWebMappingFlow(classroomId: Long): Flow<Pair<String, String>> =
+        context.dataStore.data.map { prefs ->
+            val cls = prefs[stringPreferencesKey("web_class_$classroomId")] ?: ""
+            val sec = prefs[stringPreferencesKey("web_section_$classroomId")] ?: ""
+            cls to sec
+        }
+
+    @Suppress("DEPRECATION")
+    open suspend fun saveClassroomWebMapping(classroomId: Long, studentClass: String, section: String) {
+        val clsKey = stringPreferencesKey("web_class_$classroomId")
+        val secKey = stringPreferencesKey("web_section_$classroomId")
+        context.dataStore.edit { prefs ->
+            prefs[clsKey] = studentClass.trim()
+            prefs[secKey] = section.trim()
         }
     }
 }

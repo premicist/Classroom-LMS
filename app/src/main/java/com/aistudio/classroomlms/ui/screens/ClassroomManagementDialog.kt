@@ -117,7 +117,9 @@ fun ClassroomManagementDialog(
             // Classrooms List
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
             ) {
                 items(classrooms, key = { it.id }) { cls ->
                     val isSelected = cls.id == activeClassroomId

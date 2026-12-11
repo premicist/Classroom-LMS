@@ -150,14 +150,14 @@ fun HomeworkCheckScreen(
     val partialCount = recordsForDate.count { it.status == HomeworkStatus.PARTIAL }
     val missingCount = recordsForDate.count { it.status == HomeworkStatus.MISSING }
     val excusedCount = recordsForDate.count { it.status == HomeworkStatus.EXCUSED }
-    val totalStudents = uiState.students.size.coerceAtLeast(1)
+    val totalStudents = allStudents.size.coerceAtLeast(1)
     val completionPercent = (((doneCount + (partialCount * 0.5) + excusedCount) / totalStudents) * 100.0).toInt()
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 100.dp),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Date and Topic Header Card

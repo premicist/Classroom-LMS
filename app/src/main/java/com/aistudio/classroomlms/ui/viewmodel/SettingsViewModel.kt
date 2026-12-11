@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Calendar
 import javax.inject.Inject
 
@@ -26,6 +28,10 @@ data class SettingsUiState(
     val isCheckingForUpdates: Boolean = false,
     val updateInfo: UpdateInfo? = null,
     val isUpdateDialogOpen: Boolean = false,
+    val isDownloadingUpdate: Boolean = false,
+    val updateDownloadProgress: Float = 0f,
+    val downloadedApkPath: String? = null,
+    val updateDownloadError: String? = null,
     val userNotificationMessage: String? = null
 )
 
@@ -115,8 +121,55 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun downloadAndPrepareUpdate() {
+        val info = _uiState.value.updateInfo ?: return
+        if (_uiState.value.isDownloadingUpdate) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isDownloadingUpdate = true,
+                    updateDownloadProgress = 0f,
+                    downloadedApkPath = null,
+                    updateDownloadError = null
+                )
+            }
+            val destFile = File(application.cacheDir, "updates/classroom_lms_update.apk")
+            val result = updateRepository.downloadApk(
+                downloadUrl = info.downloadUrl,
+                destinationFile = destFile,
+                expectedSha256 = info.sha256
+            ) { progress ->
+                _uiState.update { it.copy(updateDownloadProgress = progress) }
+            }
+            result.onSuccess { file ->
+                _uiState.update {
+                    it.copy(
+                        isDownloadingUpdate = false,
+                        updateDownloadProgress = 1f,
+                        downloadedApkPath = file.absolutePath
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.update {
+                    it.copy(
+                        isDownloadingUpdate = false,
+                        updateDownloadError = error.localizedMessage ?: "Download failed"
+                    )
+                }
+            }
+        }
+    }
+
     fun closeUpdateDialog() {
-        _uiState.update { it.copy(isUpdateDialogOpen = false) }
+        _uiState.update {
+            it.copy(
+                isUpdateDialogOpen = false,
+                isDownloadingUpdate = false,
+                updateDownloadProgress = 0f,
+                downloadedApkPath = null,
+                updateDownloadError = null
+            )
+        }
     }
 
     suspend fun getTodayClassesSummary(): Pair<Boolean, String> {
@@ -134,26 +187,21 @@ class SettingsViewModel @Inject constructor(
         if (dayOfWeek == "SATURDAY" || dayOfWeek == "SUNDAY") {
             return Pair(true, "Today is Holiday, Relax")
         }
-        var masterSchedules: List<ClassScheduleEntity> = emptyList()
-        var foundToday = false
-        var todaySummary = ""
-        viewModelScope.launch(Dispatchers.IO) {
-            masterSchedules = database.classScheduleDao().getAllSchedulesOnce()
+        return withContext(Dispatchers.IO) {
+            val masterSchedules = database.classScheduleDao().getAllSchedulesOnce()
             val todaySchedules = masterSchedules
                 .filter { it.dayOfWeek.equals(dayOfWeek, ignoreCase = true) }
                 .distinctBy { "${it.classroomName}_${it.startMinutes}" }
                 .sortedBy { it.startMinutes }
             if (todaySchedules.isEmpty()) {
-                foundToday = false
-                todaySummary = "No classes today."
+                Pair(false, "No classes today.")
             } else {
-                foundToday = true
-                todaySummary = todaySchedules.joinToString(", ") { entry ->
+                val formatted = todaySchedules.joinToString(", ") { entry ->
                     "\"${entry.classroomName}\" @ ${entry.startTime}"
                 }
+                Pair(true, formatted)
             }
         }
-        return Pair(foundToday, todaySummary)
     }
 
     fun showToast(message: String) {

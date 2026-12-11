@@ -123,7 +123,7 @@ fun GradebookScreen(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = horizontalPadding),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 100.dp),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(if (isCompact) 10.dp else 14.dp)
     ) {
         // Gradebook Analytics Header Card

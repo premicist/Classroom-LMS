@@ -159,7 +159,7 @@ class RosterViewModel @Inject constructor(
     fun reassignStudentClassroom(student: StudentEntity, newClassroomId: Long) {
         if (student.classroomId == newClassroomId) return
         viewModelScope.launch {
-            repository.updateStudent(student.copy(classroomId = newClassroomId))
+            repository.reassignStudentClassroom(student, newClassroomId)
             val className = _uiState.value.classrooms.find { it.id == newClassroomId }?.name ?: "new class"
             showToast("Moved ${student.name} to $className")
         }

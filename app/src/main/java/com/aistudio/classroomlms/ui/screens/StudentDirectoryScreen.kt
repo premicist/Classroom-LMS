@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -109,6 +111,7 @@ fun StudentDirectoryScreen(
     var showQuickStudentPickerForRemark by remember { mutableStateOf(false) }
 
     val tabs = listOf("Student Directory", "Behavioral Diary & Remarks")
+    val isClassroomLinked = !uiState.activeClassroom?.linkedSpreadsheetId.isNullOrBlank()
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -189,73 +192,77 @@ fun StudentDirectoryScreen(
                     matchesSearch && matchesFilter
                 }.sortedByStudent(studentSortOrder) { it.student }
 
-                Column(
+                LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 16.dp)
-                        .padding(top = 12.dp)
+                        .imePadding()
+                        .padding(horizontal = 16.dp),
+                    contentPadding = PaddingValues(top = 12.dp, bottom = 80.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text("Search by student name or ID...") },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp)
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        StudentSortControl(
-                            order = studentSortOrder,
-                            onOrderSelected = { studentSortOrder = it }
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        items(filters) { filter ->
-                            FilterChip(
-                                selected = selectedFilter == filter,
-                                onClick = { selectedFilter = filter },
-                                label = { Text(filter, fontSize = 12.sp) }
+                    item(key = "directory_controls") {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = { Text("Search by student name or ID...") },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp)
                             )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                StudentSortControl(
+                                    order = studentSortOrder,
+                                    onOrderSelected = { studentSortOrder = it }
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(filters) { filter ->
+                                    FilterChip(
+                                        selected = selectedFilter == filter,
+                                        onClick = { selectedFilter = filter },
+                                        label = { Text(filter, fontSize = 12.sp) }
+                                    )
+                                }
+                            }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
                     if (filteredSummaries.isEmpty()) {
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = if (summaries.isEmpty()) "No students have been added to this classroom yet."
-                                else "No students match your search or filter.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (summaries.isEmpty()) {
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Button(onClick = { rosterViewModel.openAddStudent() }) {
-                                    Text("Add Student")
+                        item(key = "directory_empty") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 48.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = if (summaries.isEmpty()) "No students have been added to this classroom yet."
+                                    else "No students match your search or filter.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (summaries.isEmpty()) {
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Button(onClick = { rosterViewModel.openAddStudent() }) {
+                                        Text("Add Student")
+                                    }
                                 }
                             }
                         }
                     } else {
-                        LazyColumn(
-                            contentPadding = PaddingValues(bottom = 100.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(filteredSummaries, key = { it.student.id }) { summary ->
+                        items(filteredSummaries, key = { it.student.id }) { summary ->
                                 val s = summary.student
                                 val (tierBg, tierText) = when (summary.tier) {
                                     StudentTier.EXTRA_SUPPORT -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.error
@@ -368,7 +375,6 @@ fun StudentDirectoryScreen(
                             }
                         }
                     }
-                }
             } else {
                 // -------------------------------------------------------------
                 // TAB 1: CLASSROOM BEHAVIORAL DIARY & REMARKS FEED
@@ -437,17 +443,23 @@ fun StudentDirectoryScreen(
             onDismissRequest = { studentToReassign = null },
             title = { Text("Move ${s.name} to Classroom") },
             text = {
+                val targetClasses = uiState.classrooms.filter { it.id != s.classroomId }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Select the destination classroom:", style = MaterialTheme.typography.bodyMedium)
-                    uiState.classrooms.filter { it.id != s.classroomId }.forEach { targetClass ->
-                        Button(
-                            onClick = {
-                                rosterViewModel.reassignStudentClassroom(s, targetClass.id)
-                                studentToReassign = null
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("${targetClass.name} (${targetClass.subject})")
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(targetClasses, key = { it.id }) { targetClass ->
+                            Button(
+                                onClick = {
+                                    rosterViewModel.reassignStudentClassroom(s, targetClass.id)
+                                    studentToReassign = null
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("${targetClass.name} (${targetClass.subject})")
+                            }
                         }
                     }
                 }

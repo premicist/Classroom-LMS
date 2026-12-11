@@ -98,4 +98,11 @@ class MainActivity : FragmentActivity() {
             }
         }
     }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) {
+            sessionLockViewModel.onAppBackgrounded()
+        }
+    }
 }

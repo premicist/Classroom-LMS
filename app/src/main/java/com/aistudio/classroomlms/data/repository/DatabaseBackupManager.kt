@@ -21,6 +21,7 @@ import com.aistudio.classroomlms.data.entity.LessonPlanSessionEntity
 import com.aistudio.classroomlms.data.entity.LiveAssessmentEntity
 import com.aistudio.classroomlms.data.entity.StudentEntity
 import com.aistudio.classroomlms.data.entity.SubmissionEntity
+import com.aistudio.classroomlms.data.entity.WebSubmissionEntity
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -51,7 +52,8 @@ data class DatabaseBackupData(
     val examMarks: List<ExamMarkEntity> = emptyList(),
     val academicEvents: List<AcademicEventEntity> = emptyList(),
     val schools: List<SchoolEntity> = emptyList(),
-    val classroomActivities: List<ClassroomActivityEntity> = emptyList()
+    val classroomActivities: List<ClassroomActivityEntity> = emptyList(),
+    val webSubmissions: List<WebSubmissionEntity> = emptyList()
 )
 
 @Singleton
@@ -83,7 +85,8 @@ class DatabaseBackupManager @Inject constructor(
                 examMarks = db.examDao().getAllExamMarksOnce(),
                 academicEvents = db.academicEventDao().getAllEventsOnce(),
                 schools = db.schoolDao().getAllSchoolsOnce(),
-                classroomActivities = db.classroomActivityDao().getAllActivitiesOnce()
+                classroomActivities = db.classroomActivityDao().getAllActivitiesOnce(),
+                webSubmissions = db.webSubmissionDao().getAllSubmissionsOnce()
             )
 
             val json = adapter.toJson(backupData)
@@ -128,6 +131,7 @@ class DatabaseBackupManager @Inject constructor(
                 db.academicEventDao().insertEventsSync(backupData.academicEvents)
                 db.schoolDao().insertSchoolsSync(backupData.schools)
                 db.classroomActivityDao().insertActivitiesSync(backupData.classroomActivities)
+                db.webSubmissionDao().insertSubmissionsSync(backupData.webSubmissions)
             }
 
             Result.success(Unit)

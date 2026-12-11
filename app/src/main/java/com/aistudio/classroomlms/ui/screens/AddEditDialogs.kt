@@ -256,7 +256,7 @@ fun AddEditStudentDialog(
 ) {
     var name by remember { mutableStateOf(initialStudent?.name ?: "") }
     var studentNumber by remember {
-        mutableStateOf(initialStudent?.studentNumber ?: "STU-${(100..999).random()}")
+        mutableStateOf(initialStudent?.studentNumber ?: "STU-${(10000..99999).random()}")
     }
     var email by remember { mutableStateOf(initialStudent?.email ?: "") }
     var guardianContact by remember { mutableStateOf(initialStudent?.guardianContact ?: "") }

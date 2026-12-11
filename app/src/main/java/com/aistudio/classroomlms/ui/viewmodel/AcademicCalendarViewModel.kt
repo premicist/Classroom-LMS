@@ -18,6 +18,7 @@ data class AcademicCalendarUiState(
     val selectedCategory: AcademicEventCategory? = null,
     val isAddEditDialogOpen: Boolean = false,
     val editingEvent: AcademicEventEntity? = null,
+    val prefillDate: String = "",
     val userNotificationMessage: String? = null
 )
 
@@ -41,16 +42,16 @@ class AcademicCalendarViewModel @Inject constructor(
         _uiState.update { it.copy(selectedCategory = category) }
     }
 
-    fun openAddEvent() {
-        _uiState.update { it.copy(isAddEditDialogOpen = true, editingEvent = null) }
+    fun openAddEvent(prefillDate: String = "") {
+        _uiState.update { it.copy(isAddEditDialogOpen = true, editingEvent = null, prefillDate = prefillDate) }
     }
 
     fun openEditEvent(event: AcademicEventEntity) {
-        _uiState.update { it.copy(isAddEditDialogOpen = true, editingEvent = event) }
+        _uiState.update { it.copy(isAddEditDialogOpen = true, editingEvent = event, prefillDate = "") }
     }
 
     fun closeDialog() {
-        _uiState.update { it.copy(isAddEditDialogOpen = false, editingEvent = null) }
+        _uiState.update { it.copy(isAddEditDialogOpen = false, editingEvent = null, prefillDate = "") }
     }
 
     fun saveEvent(event: AcademicEventEntity) {

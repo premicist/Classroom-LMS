@@ -89,10 +89,10 @@ class SyncViewModel @Inject constructor(
 
     fun linkSpreadsheet(classroomId: Long, spreadsheetId: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val cleanId = SpreadsheetUtils.extractSpreadsheetId(spreadsheetId)
+            val cleanId = SpreadsheetUtils.extractSpreadsheetId(spreadsheetId).takeIf { it.isNotBlank() }
             val classroom = classroomDao.getClassroomByIdOnce(classroomId) ?: return@launch
             classroomDao.updateClassroom(classroom.copy(linkedSpreadsheetId = cleanId))
-            val msg = if (cleanId.isNotBlank()) "Linked classroom to Google Sheet: $cleanId" else "Unlinked Google Sheet from classroom"
+            val msg = if (cleanId != null) "Linked classroom to Google Sheet: $cleanId" else "Unlinked Google Sheet from classroom"
             showToast(msg)
         }
     }

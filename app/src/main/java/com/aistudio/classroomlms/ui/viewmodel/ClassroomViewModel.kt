@@ -130,7 +130,9 @@ class ClassroomViewModel @Inject constructor(
                             repository.getDailyLogs(classroomId),
                             repository.getDisciplineRecordsByClassroom(classroomId),
                             repository.getLiveAssessmentsByClassroom(classroomId),
-                            scheduleRepository.getSchedulesByClassroom(classroomId)
+                            scheduleRepository.getSchedulesByClassroom(classroomId),
+                            repository.getAllHomeworkRecordsForClassroom(classroomId),
+                            preferencesManager.termWeightConfigFlow
                         ) { args: Array<Any?> ->
                             @Suppress("UNCHECKED_CAST")
                             CombinedClassData(
@@ -144,7 +146,9 @@ class ClassroomViewModel @Inject constructor(
                                 dailyLogs = args[7] as List<DailyLogEntity>,
                                 disciplineRecords = args[8] as List<DisciplineRecordEntity>,
                                 liveAssessments = args[9] as List<LiveAssessmentEntity>,
-                                schedules = args[10] as List<ClassScheduleEntity>
+                                schedules = args[10] as List<ClassScheduleEntity>,
+                                homeworks = args[11] as List<HomeworkRecordEntity>,
+                                termWeightConfig = args[12] as TermWeightConfig
                             )
                         }
                     } else {
@@ -153,11 +157,11 @@ class ClassroomViewModel @Inject constructor(
                 }
                 .collect { combined ->
                     if (combined != null) {
-                        val currentConfig = _uiState.value.termWeightConfig
+                        val currentConfig = combined.termWeightConfig
                         val studentSummaries = withContext(Dispatchers.Default) {
                             ClassroomAnalyticsEngine.computeStudentGrades(
                                 combined.students, combined.assignments, combined.submissions,
-                                emptyList(), combined.attendance, currentConfig
+                                combined.homeworks, combined.attendance, currentConfig
                             )
                         }
                         val analytics = withContext(Dispatchers.Default) {
@@ -185,6 +189,8 @@ class ClassroomViewModel @Inject constructor(
                                 schedules = combined.schedules,
                                 disciplineRecords = combined.disciplineRecords,
                                 liveAssessments = combined.liveAssessments,
+                                homeworkRecords = combined.homeworks,
+                                termWeightConfig = currentConfig,
                                 studentGradeSummaries = studentSummaries,
                                 analytics = analytics,
                                 attendanceReport = attendanceReport
@@ -252,8 +258,11 @@ class ClassroomViewModel @Inject constructor(
     fun closeTermWeightingDialog() { _uiState.update { it.copy(isTermWeightingDialogOpen = false) } }
 
     fun saveTermWeightConfig(config: TermWeightConfig) {
-        _uiState.update { it.copy(termWeightConfig = config) }
-        closeTermWeightingDialog()
+        viewModelScope.launch {
+            preferencesManager.saveTermWeightConfig(config)
+            _uiState.update { it.copy(termWeightConfig = config) }
+            closeTermWeightingDialog()
+        }
     }
 
     // ---- Feedback ----
@@ -367,6 +376,8 @@ class ClassroomViewModel @Inject constructor(
         val dailyLogs: List<DailyLogEntity>,
         val disciplineRecords: List<DisciplineRecordEntity>,
         val liveAssessments: List<LiveAssessmentEntity>,
-        val schedules: List<ClassScheduleEntity>
+        val schedules: List<ClassScheduleEntity>,
+        val homeworks: List<HomeworkRecordEntity>,
+        val termWeightConfig: TermWeightConfig
     )
 }

@@ -780,7 +780,7 @@ fun AnalyticsScreen(
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         val clip = ClipData.newPlainText("Remedial Plan", plan)
                         clipboard.setPrimaryClip(clip)
-                        Toast.makeText(context, "Remedial plan copied to clipboard!", Toast.LENGTH_SHORT).show()
+                        viewModel.showToast("Remedial plan copied to clipboard!")
                         viewModel.closeRemedialPlanDialog()
                     }
                 ) {

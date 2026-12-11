@@ -148,19 +148,32 @@ fun ClassroomActivityHubScreen(
             }
 
             if (selectedTab == 0) {
-                LiveToolkitAndRecorderTab(
-                    classroomId = uiState.activeClassroomId ?: 1L,
-                    students = uiState.students,
-                    generatedGroups = uiState.generatedGroups,
-                    pickedRandomStudent = uiState.pickedRandomStudent,
-                    onPickRandom = { activityViewModel.pickRandomStudent() },
-                    onGenerateGroups = { size -> activityViewModel.generateRandomGroups(size) },
-                    onClearGroups = { activityViewModel.clearGroups() },
-                    onSaveActivity = { activity ->
-                        activityViewModel.saveActivity(activity)
-                        selectedTab = 1
+                val activeClassId = uiState.activeClassroomId
+                if (activeClassId == null) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().padding(24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Select or create a classroom first to use Class Games & Toolkit.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                )
+                } else {
+                    LiveToolkitAndRecorderTab(
+                        classroomId = activeClassId,
+                        students = uiState.students,
+                        generatedGroups = uiState.generatedGroups,
+                        pickedRandomStudent = uiState.pickedRandomStudent,
+                        onPickRandom = { activityViewModel.pickRandomStudent() },
+                        onGenerateGroups = { size -> activityViewModel.generateRandomGroups(size) },
+                        onClearGroups = { activityViewModel.clearGroups() },
+                        onSaveActivity = { activity ->
+                            activityViewModel.saveActivity(activity)
+                            selectedTab = 1
+                        }
+                    )
+                }
             } else {
                 PastActivitiesLogTab(
                     activities = uiState.activities,

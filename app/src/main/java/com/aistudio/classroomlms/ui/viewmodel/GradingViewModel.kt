@@ -104,16 +104,17 @@ class GradingViewModel(
                             classroomDao.getClassroomById(classroomId),
                             studentDao.getStudentsByClassroom(classroomId),
                             assignmentDao.getAssignmentsByClassroom(classroomId),
-                            submissionDao.getSubmissionsByClassroom(classroomId)
-                        ) { classroom, students, assignments, submissions ->
-                            GradingData(classroom, students, assignments, submissions)
+                            submissionDao.getSubmissionsByClassroom(classroomId),
+                            preferencesManager.termWeightConfigFlow
+                        ) { classroom, students, assignments, submissions, config ->
+                            GradingData(classroom, students, assignments, submissions, config)
                         }
                     } else {
-                        flowOf(GradingData(null, emptyList(), emptyList(), emptyList()))
+                        flowOf(GradingData(null, emptyList(), emptyList(), emptyList(), TermWeightConfig()))
                     }
                 }
                 .collect { data ->
-                    val config = _uiState.value.termWeightConfig
+                    val config = data.termWeightConfig
                     val (summaries, analytics) = withContext(defaultDispatcher) {
                         val s = ClassroomAnalyticsEngine.computeStudentGrades(
                             students = data.students,
@@ -138,6 +139,7 @@ class GradingViewModel(
                             students = data.students,
                             assignments = data.assignments,
                             submissions = data.submissions,
+                            termWeightConfig = config,
                             studentGradeSummaries = summaries,
                             analytics = analytics
                         )
@@ -150,7 +152,8 @@ class GradingViewModel(
         val classroom: ClassroomEntity?,
         val students: List<StudentEntity>,
         val assignments: List<AssignmentEntity>,
-        val submissions: List<SubmissionEntity>
+        val submissions: List<SubmissionEntity>,
+        val termWeightConfig: TermWeightConfig
     )
 
     fun openAddAssignment(prefillTitle: String = "", prefillDescription: String = "") {
@@ -283,6 +286,7 @@ class GradingViewModel(
 
     fun saveTermWeightConfig(config: TermWeightConfig) {
         viewModelScope.launch {
+            preferencesManager.saveTermWeightConfig(config)
             val current = _uiState.value
             val (summaries, analytics) = withContext(defaultDispatcher) {
                 val s = ClassroomAnalyticsEngine.computeStudentGrades(

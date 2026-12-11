@@ -90,6 +90,7 @@ import com.aistudio.classroomlms.ui.viewmodel.AttendanceUiState
 import com.aistudio.classroomlms.ui.viewmodel.AttendanceViewModel
 import com.aistudio.classroomlms.ui.viewmodel.ClassroomViewModel
 import com.aistudio.classroomlms.ui.viewmodel.LmsUiState
+import com.aistudio.classroomlms.util.NepaliDateConverter
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.text.SimpleDateFormat
@@ -244,7 +245,7 @@ private fun DailyAttendanceCheckInView(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = horizontalPadding),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 100.dp),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(if (isCompact) 10.dp else 14.dp)
     ) {
         // Date & Summary Card
@@ -279,12 +280,25 @@ private fun DailyAttendanceCheckInView(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = selectedDate,
-                                fontSize = if (isCompact) 14.sp else 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            val bsDateSubtitle = remember(selectedDate) {
+                                NepaliDateConverter.adDateStringToBsDevanagari(selectedDate, includeWeekday = true)
+                            }
+                            Column {
+                                Text(
+                                    text = selectedDate,
+                                    fontSize = if (isCompact) 14.sp else 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                if (bsDateSubtitle.isNotBlank()) {
+                                    Text(
+                                        text = bsDateSubtitle,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
                             IconButton(
                                 onClick = { shiftDate(1) },
                                 enabled = selectedDate < todayStr,
@@ -489,7 +503,7 @@ private fun DailyAttendanceCheckInView(
                                 val summary = attendanceViewModel.buildAttendanceSummaryText(selectedDate)
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 cm.setPrimaryClip(ClipData.newPlainText("Attendance Summary", summary))
-                                Toast.makeText(context, "Summary copied to clipboard", Toast.LENGTH_SHORT).show()
+                                attendanceViewModel.showToast("Summary copied to clipboard")
                             },
                             shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
@@ -686,7 +700,7 @@ private fun AutomatedAttendanceReportsView(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = horizontalPadding),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 100.dp),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(if (isCompact) 10.dp else 14.dp)
     ) {
         // Executive Attendance Analytics Card

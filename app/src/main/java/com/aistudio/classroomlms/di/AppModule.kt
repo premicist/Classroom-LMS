@@ -12,6 +12,7 @@ import com.aistudio.classroomlms.data.dao.HomeworkRecordDao
 import com.aistudio.classroomlms.data.dao.PlannerDao
 import com.aistudio.classroomlms.data.dao.StudentDao
 import com.aistudio.classroomlms.data.dao.SubmissionDao
+import com.aistudio.classroomlms.data.dao.WebSubmissionDao
 import com.aistudio.classroomlms.data.database.AppDatabase
 import com.aistudio.classroomlms.data.database.PreferencesManager
 import dagger.Module
@@ -55,6 +56,11 @@ object AppModule {
     @Provides
     fun provideExamDao(database: AppDatabase): ExamDao {
         return database.examDao()
+    }
+
+    @Provides
+    fun provideWebSubmissionDao(database: AppDatabase): WebSubmissionDao {
+        return database.webSubmissionDao()
     }
 
     @Provides

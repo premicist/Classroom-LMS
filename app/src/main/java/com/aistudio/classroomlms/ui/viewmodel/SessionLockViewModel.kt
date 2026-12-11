@@ -24,10 +24,12 @@ class SessionLockViewModel @Inject constructor(
     val isLocked: StateFlow<Boolean> = _isLocked.asStateFlow()
 
     private var hasEvaluatedInitialLock = false
+    private var isBiometricEnabled = false
 
     init {
         viewModelScope.launch {
             preferencesManager.settingsFlow.collect { settings ->
+                isBiometricEnabled = settings.isBiometricLockEnabled
                 if (!hasEvaluatedInitialLock) {
                     if (settings.isBiometricLockEnabled) {
                         _isLocked.update { true }
@@ -37,6 +39,12 @@ class SessionLockViewModel @Inject constructor(
                     _isLocked.update { false }
                 }
             }
+        }
+    }
+
+    fun onAppBackgrounded() {
+        if (isBiometricEnabled) {
+            _isLocked.update { true }
         }
     }
 

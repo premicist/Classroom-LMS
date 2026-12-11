@@ -6,6 +6,16 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
+data class BsCalendarCell(
+    val bsYear: Int,
+    val bsMonth: Int,
+    val bsDay: Int,
+    val adDateStr: String, // YYYY-MM-DD
+    val adShortLabel: String, // e.g. "10" or "Dec 1"
+    val dayOfWeekIndex: Int, // Calendar.SUNDAY..Calendar.SATURDAY
+    val isToday: Boolean
+)
+
 data class BikramSambatDate(
     val year: Int,
     val month: Int, // 1..12
@@ -156,5 +166,57 @@ object NepaliDateConverter {
 
     fun formatAdDate(date: Date = Date()): String {
         return SimpleDateFormat("EEE, dd MMM yyyy", Locale.US).format(date)
+    }
+
+    fun getDaysInBsMonth(bsYear: Int, bsMonth: Int): Int {
+        val months = bsMonthDays[bsYear] ?: return 30
+        return months.getOrElse(bsMonth - 1) { 30 }
+    }
+
+    fun bsToAd(bsYear: Int, bsMonth: Int, bsDay: Int): Calendar? {
+        if (bsYear < 2070 || bsMonth !in 1..12) return null
+        var totalDays = 0
+        for (y in 2070 until bsYear) {
+            val months = bsMonthDays[y] ?: return null
+            totalDays += months.sum()
+        }
+        val currentMonths = bsMonthDays[bsYear] ?: return null
+        for (m in 1 until bsMonth) {
+            totalDays += currentMonths[m - 1]
+        }
+        totalDays += (bsDay - 1)
+
+        return Calendar.getInstance().apply {
+            set(2013, Calendar.APRIL, 14, 0, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+            add(Calendar.DAY_OF_YEAR, totalDays)
+        }
+    }
+
+    fun buildBsMonthGrid(bsYear: Int, bsMonth: Int): List<BsCalendarCell> {
+        val daysCount = getDaysInBsMonth(bsYear, bsMonth)
+        val isoFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val shortMonthFormat = SimpleDateFormat("MMM d", Locale.US)
+        val todayStr = isoFormat.format(Date())
+
+        return (1..daysCount).mapNotNull { day ->
+            val adCal = bsToAd(bsYear, bsMonth, day) ?: return@mapNotNull null
+            val adIso = isoFormat.format(adCal.time)
+            val adDayOfMonth = adCal.get(Calendar.DAY_OF_MONTH)
+            val adLabel = if (adDayOfMonth == 1 || day == 1) {
+                shortMonthFormat.format(adCal.time)
+            } else {
+                adDayOfMonth.toString()
+            }
+            BsCalendarCell(
+                bsYear = bsYear,
+                bsMonth = bsMonth,
+                bsDay = day,
+                adDateStr = adIso,
+                adShortLabel = adLabel,
+                dayOfWeekIndex = adCal.get(Calendar.DAY_OF_WEEK),
+                isToday = adIso == todayStr
+            )
+        }
     }
 }

@@ -1,5 +1,6 @@
 package com.aistudio.classroomlms.data.repository
 
+import androidx.room.withTransaction
 import com.aistudio.classroomlms.data.database.AppDatabase
 import com.aistudio.classroomlms.data.database.SampleDataGenerator
 import com.aistudio.classroomlms.data.entity.AssignmentEntity
@@ -44,8 +45,67 @@ open class ClassroomRepository(private val database: AppDatabase?) {
     fun getStudents(classroomId: Long): Flow<List<StudentEntity>> = studentDao.getStudentsByClassroom(classroomId)
     fun getAllStudents(): Flow<List<StudentEntity>> = studentDao.getAllStudents()
     fun getStudentById(id: Long): Flow<StudentEntity?> = studentDao.getStudentById(id)
-    suspend fun insertStudent(student: StudentEntity): Long = studentDao.insertStudent(student)
-    suspend fun insertStudents(students: List<StudentEntity>) = studentDao.insertStudents(students)
+    suspend fun insertStudent(student: StudentEntity): Long {
+        val studentId = studentDao.insertStudent(student)
+        backfillPendingSubmissionsForStudents(student.classroomId, listOf(studentId))
+        return studentId
+    }
+
+    suspend fun insertStudents(students: List<StudentEntity>) {
+        val insertedIds = studentDao.insertStudents(students)
+        students.zip(insertedIds)
+            .groupBy({ it.first.classroomId }, { it.second })
+            .forEach { (classroomId, studentIds) ->
+                backfillPendingSubmissionsForStudents(classroomId, studentIds)
+            }
+    }
+
+    private suspend fun backfillPendingSubmissionsForStudents(classroomId: Long, studentIds: List<Long>) {
+        if (studentIds.isEmpty()) return
+        val assignments = assignmentDao.getAssignmentsByClassroomOnce(classroomId)
+        if (assignments.isEmpty()) return
+        val existingSubmissions = submissionDao.getSubmissionsByClassroomOnce(classroomId)
+            .map { it.assignmentId to it.studentId }
+            .toSet()
+        val missingSubmissions = buildList {
+            assignments.forEach { assignment ->
+                studentIds.forEach { studentId ->
+                    if ((assignment.id to studentId) !in existingSubmissions) {
+                        add(
+                            SubmissionEntity(
+                                assignmentId = assignment.id,
+                                studentId = studentId,
+                                classroomId = classroomId,
+                                status = SubmissionStatus.PENDING,
+                                score = null
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        if (missingSubmissions.isNotEmpty()) {
+            submissionDao.insertSubmissions(missingSubmissions)
+        }
+    }
+
+    suspend fun reassignStudentClassroom(student: StudentEntity, newClassroomId: Long) {
+        if (student.classroomId == newClassroomId) return
+        val db = database ?: return
+        db.withTransaction {
+            studentDao.updateStudent(student.copy(classroomId = newClassroomId))
+            val writableDb = db.openHelper.writableDatabase
+            val args = arrayOf<Any>(newClassroomId, student.id, student.classroomId)
+            writableDb.execSQL("UPDATE discipline_records SET classroomId = ? WHERE studentId = ? AND classroomId = ?", args)
+            writableDb.execSQL("UPDATE interventions SET classroomId = ? WHERE studentId = ? AND classroomId = ?", args)
+            writableDb.execSQL("UPDATE live_assessments SET classroomId = ? WHERE studentId = ? AND classroomId = ?", args)
+            writableDb.execSQL(
+                "DELETE FROM submissions WHERE studentId = ? AND classroomId = ?",
+                arrayOf<Any>(student.id, student.classroomId)
+            )
+            backfillPendingSubmissionsForStudents(newClassroomId, listOf(student.id))
+        }
+    }
     suspend fun updateStudent(student: StudentEntity) = studentDao.updateStudent(student)
     suspend fun deleteStudent(id: Long) = studentDao.deleteStudentById(id)
 

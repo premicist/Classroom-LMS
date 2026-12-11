@@ -31,7 +31,8 @@ enum class ExamHubTab(val title: String) {
     MARKS("Marks Entry"),
     LEADERBOARD("Toppers Podium"),
     DATESHEET("Exam Routine"),
-    REPORTS("Marksheets")
+    REPORTS("Marksheets"),
+    WEB_REVIEW("Web Review")
 }
 
 data class ExamUiState(

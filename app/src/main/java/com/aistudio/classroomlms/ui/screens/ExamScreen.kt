@@ -55,6 +55,7 @@ import com.aistudio.classroomlms.domain.merit.LeaderboardSummary
 import com.aistudio.classroomlms.domain.merit.StudentExamAggregate
 import com.aistudio.classroomlms.domain.merit.SubjectTopper
 import com.aistudio.classroomlms.ui.components.StudentSortControl
+import com.aistudio.classroomlms.ui.components.WebReviewTab
 import com.aistudio.classroomlms.ui.theme.statusSuccess
 import com.aistudio.classroomlms.ui.util.LocalWindowSizeCategory
 import com.aistudio.classroomlms.ui.util.StudentSortOrder
@@ -86,32 +87,24 @@ fun ExamScreen(
         ExamCategory.PRE_BOARD to "Pre-Board"
     )
 
-    // Full Marks Entry Workspace if active
-    if (examUiState.gradingExam != null) {
-        FullMarksEntryWorkspace(
-            exam = examUiState.gradingExam!!,
-            uiState = uiState,
-            examViewModel = examViewModel,
-            examUiState = examUiState,
-            onBack = { examViewModel.closeGradingWorkspace() },
-            modifier = modifier
-        )
-        return
-    }
-
     // Add / Edit Exam Dialog wired to ExamViewModel
     if (examUiState.isAddEditExamOpen) {
-        val activeClassId = examUiState.activeClassroomId ?: uiState.activeClassroom?.id ?: 1L
-        AddEditExamDialog(
-            category = examUiState.selectedExamCategory,
-            initialExam = examUiState.editingExam,
-            classroomId = activeClassId,
-            onDismiss = { examViewModel.closeAddEditExamDialog() },
-            onSave = { exam: ExamEntity ->
-                examViewModel.saveExam(exam)
-                examViewModel.closeAddEditExamDialog()
-            }
-        )
+        val activeClassId = examUiState.activeClassroomId ?: uiState.activeClassroom?.id
+        if (activeClassId == null) {
+            examViewModel.closeAddEditExamDialog()
+            examViewModel.showToast("Create or select a class before adding exams")
+        } else {
+            AddEditExamDialog(
+                category = examUiState.selectedExamCategory,
+                initialExam = examUiState.editingExam,
+                classroomId = activeClassId,
+                onDismiss = { examViewModel.closeAddEditExamDialog() },
+                onSave = { exam: ExamEntity ->
+                    examViewModel.saveExam(exam)
+                    examViewModel.closeAddEditExamDialog()
+                }
+            )
+        }
     }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -120,7 +113,8 @@ fun ExamScreen(
             ExamHubTab.MARKS to "Marks & Papers",
             ExamHubTab.LEADERBOARD to "Toppers Podium",
             ExamHubTab.DATESHEET to "DateSheet Routine",
-            ExamHubTab.REPORTS to "Marksheets & Dispatch"
+            ExamHubTab.REPORTS to "Marksheets & Dispatch",
+            ExamHubTab.WEB_REVIEW to "Web Review"
         )
 
         ScrollableTabRow(
@@ -143,6 +137,7 @@ fun ExamScreen(
                                 ExamHubTab.LEADERBOARD -> Icon(Icons.Default.EmojiEvents, null, modifier = Modifier.size(14.dp), tint = Color(0xFFD97706))
                                 ExamHubTab.DATESHEET -> Icon(Icons.Default.CalendarToday, null, modifier = Modifier.size(14.dp))
                                 ExamHubTab.REPORTS -> Icon(Icons.Default.Assessment, null, modifier = Modifier.size(14.dp))
+                                ExamHubTab.WEB_REVIEW -> Icon(Icons.Default.Grade, null, modifier = Modifier.size(14.dp))
                             }
                             Text(
                                 text = label,
@@ -212,6 +207,9 @@ fun ExamScreen(
                     onSendWhatsApp = { agg -> examViewModel.sendWhatsAppReport(context, agg, classroomName) },
                     onSendSms = { agg -> examViewModel.sendSmsReport(context, agg, classroomName) }
                 )
+            }
+            ExamHubTab.WEB_REVIEW -> {
+                WebReviewTab()
             }
         }
     }

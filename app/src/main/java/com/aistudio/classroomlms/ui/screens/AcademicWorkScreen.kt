@@ -49,10 +49,17 @@ fun AcademicWorkScreen(
     viewModel: ClassroomViewModel,
     initialSubTab: Int = 0,
     modifier: Modifier = Modifier,
-    rosterViewModel: RosterViewModel = androidx.hilt.navigation.compose.hiltViewModel()
+    rosterViewModel: RosterViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
+    selectedSubTabOverride: Int? = null,
+    onSubTabChange: ((Int) -> Unit)? = null
 ) {
     val isCompact = LocalWindowSizeCategory.current.isCompact
-    var selectedSubTab by remember(initialSubTab) { mutableIntStateOf(initialSubTab) }
+    var internalSubTab by remember(initialSubTab) { mutableIntStateOf(initialSubTab) }
+    val selectedSubTab = selectedSubTabOverride ?: internalSubTab
+    val setSubTab: (Int) -> Unit = { tab ->
+        internalSubTab = tab
+        onSubTabChange?.invoke(tab)
+    }
 
     val subTabs = listOf(
         Triple("Gradebook", Icons.AutoMirrored.Filled.Grading, Icons.AutoMirrored.Outlined.Grading),
@@ -75,7 +82,7 @@ fun AcademicWorkScreen(
                     val isSelected = selectedSubTab == index
                     Tab(
                         selected = isSelected,
-                        onClick = { selectedSubTab = index },
+                        onClick = { setSubTab(index) },
                         text = {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -109,7 +116,7 @@ fun AcademicWorkScreen(
                     val isSelected = selectedSubTab == index
                     Tab(
                         selected = isSelected,
-                        onClick = { selectedSubTab = index },
+                        onClick = { setSubTab(index) },
                         text = {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,

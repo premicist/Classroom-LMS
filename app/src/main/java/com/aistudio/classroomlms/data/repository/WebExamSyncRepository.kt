@@ -1,0 +1,222 @@
+package com.aistudio.classroomlms.data.repository
+
+import com.aistudio.classroomlms.data.dao.WebSubmissionDao
+import com.aistudio.classroomlms.data.entity.StudentEntity
+import com.aistudio.classroomlms.data.entity.WebSubmissionEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class WebExamSyncRepository @Inject constructor(
+    private val webSubmissionDao: WebSubmissionDao
+) {
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
+
+    private val jsonMediaType = "text/plain; charset=utf-8".toMediaType()
+
+    suspend fun syncRosterToWeb(
+        scheduledUrl: String,
+        pin: String,
+        studentClass: String,
+        section: String,
+        students: List<StudentEntity>
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(scheduledUrl.isNotBlank()) { "Scheduled Tests Web App URL is not configured." }
+            val compositeRegex = Regex("^(\\d+)\\s*([A-Za-z]+)\\s*-\\s*(\\d+)$")
+            val fallbackClass = Regex("\\d+").find(studentClass)?.value ?: studentClass.trim()
+            val array = JSONArray()
+            var resolvedClass = fallbackClass
+            var resolvedSection = section.trim()
+
+            students.forEachIndexed { index, student ->
+                val rawNum = student.studentNumber.trim()
+                val match = compositeRegex.matchEntire(rawNum)
+                val sClass = match?.groupValues?.get(1) ?: fallbackClass
+                val sSection = match?.groupValues?.get(2)?.uppercase() ?: section.trim()
+                val sRoll = match?.groupValues?.get(3)?.trimStart('0')?.ifEmpty { "0" }
+                    ?: rawNum.trimStart('0').ifEmpty { rawNum }
+
+                if (index == 0 && match != null) {
+                    resolvedClass = sClass
+                    resolvedSection = sSection
+                }
+
+                val obj = JSONObject().apply {
+                    put("class", sClass)
+                    put("section", sSection)
+                    put("roll_no", sRoll)
+                    put("student_name", student.name.trim())
+                    put("active", true)
+                }
+                array.put(obj)
+            }
+
+            val payload = JSONObject().apply {
+                put("action", "sync_roster")
+                put("pin", pin.trim())
+                put("class", resolvedClass)
+                put("section", resolvedSection)
+                put("students", array)
+            }
+
+            val json = executePost(scheduledUrl, payload.toString())
+            if (!json.optBoolean("ok", false)) {
+                error(json.optString("error", "Failed to sync roster"))
+            }
+            json.optInt("count", students.size)
+        }
+    }
+
+    suspend fun fetchPracticeSubmissions(practiceUrl: String, pin: String): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(practiceUrl.isNotBlank()) { "Practice Web App URL is not configured." }
+            val encodedPin = URLEncoder.encode(pin.trim(), "UTF-8")
+            val json = executeGet("$practiceUrl?action=list&pin=$encodedPin")
+            if (!json.optBoolean("ok", false)) {
+                error(json.optString("error", "Failed to fetch practice submissions"))
+            }
+
+            val rowsArray = json.optJSONArray("rows") ?: JSONArray()
+            val entities = ArrayList<WebSubmissionEntity>(rowsArray.length())
+            for (i in 0 until rowsArray.length()) {
+                val obj = rowsArray.getJSONObject(i)
+                val setId = obj.optString("practice_set_id", "practice")
+                val rowNum = obj.optInt("row_number", i + 2)
+                val answersObj = obj.optJSONObject("answers") ?: JSONObject()
+                entities.add(
+                    WebSubmissionEntity(
+                        id = "practice:$setId:row:$rowNum",
+                        sourceType = "PRACTICE",
+                        setOrTestId = setId,
+                        rowNumber = rowNum,
+                        studentName = obj.optString("student_name", ""),
+                        studentClass = obj.optString("class", ""),
+                        section = obj.optString("section", ""),
+                        rollNo = obj.optString("roll_no", ""),
+                        numericalScore = if (obj.isNull("numerical_score")) null else obj.optDouble("numerical_score"),
+                        numericalTotal = if (obj.isNull("numerical_total")) null else obj.optDouble("numerical_total"),
+                        answersJson = answersObj.toString(),
+                        teacherGrade = obj.optString("teacher_grade", ""),
+                        teacherRemarks = obj.optString("teacher_remarks", ""),
+                        submittedAt = obj.optString("submitted_at", "")
+                    )
+                )
+            }
+            webSubmissionDao.deleteBySourceType("PRACTICE")
+            if (entities.isNotEmpty()) {
+                webSubmissionDao.upsertAll(entities)
+            }
+            entities.size
+        }
+    }
+
+    suspend fun fetchScheduledSubmissions(scheduledUrl: String, pin: String): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(scheduledUrl.isNotBlank()) { "Scheduled Tests Web App URL is not configured." }
+            val encodedPin = URLEncoder.encode(pin.trim(), "UTF-8")
+            val json = executeGet("$scheduledUrl?action=list_submissions&pin=$encodedPin")
+            if (!json.optBoolean("ok", false)) {
+                error(json.optString("error", "Failed to fetch scheduled test submissions"))
+            }
+
+            val rowsArray = json.optJSONArray("rows") ?: JSONArray()
+            val entities = ArrayList<WebSubmissionEntity>(rowsArray.length())
+            for (i in 0 until rowsArray.length()) {
+                val obj = rowsArray.getJSONObject(i)
+                val testId = obj.optString("scheduled_test_id", "test")
+                val rowNum = obj.optInt("row_number", i + 2)
+                val answersObj = obj.optJSONObject("answers") ?: JSONObject()
+                entities.add(
+                    WebSubmissionEntity(
+                        id = "scheduled:$testId:row:$rowNum",
+                        sourceType = "SCHEDULED",
+                        setOrTestId = testId,
+                        rowNumber = rowNum,
+                        studentName = obj.optString("student_name", ""),
+                        studentClass = obj.optString("class", ""),
+                        section = obj.optString("section", ""),
+                        rollNo = obj.optString("roll_no", ""),
+                        numericalScore = if (obj.isNull("numerical_score")) null else obj.optDouble("numerical_score"),
+                        numericalTotal = if (obj.isNull("numerical_total")) null else obj.optDouble("numerical_total"),
+                        answersJson = answersObj.toString(),
+                        teacherGrade = obj.optString("teacher_grade", ""),
+                        teacherRemarks = obj.optString("teacher_remarks", ""),
+                        submittedAt = obj.optString("submitted_at", "")
+                    )
+                )
+            }
+            webSubmissionDao.deleteBySourceType("SCHEDULED")
+            if (entities.isNotEmpty()) {
+                webSubmissionDao.upsertAll(entities)
+            }
+            entities.size
+        }
+    }
+
+    suspend fun saveGradeToSheet(
+        scriptUrl: String,
+        pin: String,
+        submission: WebSubmissionEntity,
+        grade: String,
+        remarks: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(scriptUrl.isNotBlank()) { "Web App URL is not configured." }
+            val payload = JSONObject().apply {
+                put("action", if (submission.sourceType == "PRACTICE") "grade_practice" else "grade_test")
+                put("pin", pin.trim())
+                put("practice_set_id", submission.setOrTestId)
+                put("row_number", submission.rowNumber)
+                put("teacher_grade", grade.trim())
+                put("teacher_remarks", remarks.trim())
+            }
+            val json = executePost(scriptUrl, payload.toString())
+            if (!json.optBoolean("ok", false)) {
+                error(json.optString("error", "Failed to save grade to Google Sheet"))
+            }
+            webSubmissionDao.updateGrade(submission.id, grade.trim(), remarks.trim())
+        }
+    }
+
+    private fun executeGet(url: String): JSONObject {
+        val request = Request.Builder().url(url).get().build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                error("HTTP ${response.code}: ${body.take(120)}")
+            }
+            return JSONObject(body)
+        }
+    }
+
+    private fun executePost(url: String, jsonBody: String): JSONObject {
+        val request = Request.Builder()
+            .url(url)
+            .post(jsonBody.toRequestBody(jsonMediaType))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                error("HTTP ${response.code}: ${body.take(120)}")
+            }
+            return JSONObject(body)
+        }
+    }
+}

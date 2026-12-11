@@ -202,7 +202,11 @@ object ClassroomAnalyticsEngine {
             }
         }
 
-        val pending = submissions.count { it.status == SubmissionStatus.SUBMITTED || it.status == SubmissionStatus.LATE }
+        val pending = submissions.count {
+            it.status == SubmissionStatus.PENDING ||
+                it.status == SubmissionStatus.SUBMITTED ||
+                it.status == SubmissionStatus.LATE
+        }
         val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         val todayAtt = attendance.filter { it.date == todayStr }
         val todayRate = if (todayAtt.isNotEmpty()) {

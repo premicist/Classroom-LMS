@@ -137,6 +137,7 @@ import com.aistudio.classroomlms.ui.util.LocalWindowSizeCategory
 import com.aistudio.classroomlms.ui.util.rememberWindowSizeCategory
 import com.aistudio.classroomlms.ui.viewmodel.AnalyticsViewModel
 import com.aistudio.classroomlms.ui.viewmodel.GradingViewModel
+import com.aistudio.classroomlms.ui.viewmodel.AttendanceViewModel
 import com.aistudio.classroomlms.ui.viewmodel.ExamViewModel
 import com.aistudio.classroomlms.ui.viewmodel.PlannerViewModel
 import com.aistudio.classroomlms.ui.viewmodel.SchoolViewModel
@@ -167,7 +168,8 @@ fun LmsMainScreen(
     examViewModel: ExamViewModel = hiltViewModel(),
     plannerViewModel: PlannerViewModel = hiltViewModel(),
     schoolViewModel: SchoolViewModel = hiltViewModel(),
-    classroomActivityViewModel: ClassroomActivityViewModel = hiltViewModel()
+    classroomActivityViewModel: ClassroomActivityViewModel = hiltViewModel(),
+    attendanceViewModel: AttendanceViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val upgradeState by upgradeViewModel.upgradeState.collectAsStateWithLifecycle()
@@ -218,6 +220,9 @@ fun LmsMainScreen(
     val rosterUiState by rosterViewModel.uiState.collectAsStateWithLifecycle()
     val supportUiState by studentSupportViewModel.uiState.collectAsStateWithLifecycle()
     val gradingUiState by gradingViewModel.uiState.collectAsStateWithLifecycle()
+    val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+    val analyticsUiState by analyticsViewModel.uiState.collectAsStateWithLifecycle()
+    val attendanceUiState by attendanceViewModel.uiState.collectAsStateWithLifecycle()
 
     if (isSessionLocked) {
         LaunchedEffect(isSessionLocked) {
@@ -244,25 +249,33 @@ fun LmsMainScreen(
 
     var studentToDelete by remember { mutableStateOf<StudentEntity?>(null) }
 
-    // Display messages via Snackbar
-    LaunchedEffect(uiState.userNotificationMessage) {
-        uiState.userNotificationMessage?.let { msg ->
-            snackbarHostState.showSnackbar(
-                message = msg,
-                withDismissAction = true,
-                duration = SnackbarDuration.Short
-            )
-            viewModel.clearNotificationMessage()
-        }
+    // Silently check for app updates on startup
+    LaunchedEffect(Unit) {
+        settingsViewModel.checkForUpdates(isManual = false)
     }
-    LaunchedEffect(syncUiState.userNotificationMessage) {
-        syncUiState.userNotificationMessage?.let { msg ->
+
+    // Display messages via Snackbar across all active ViewModels
+    val pendingNotification = listOfNotNull(
+        uiState.userNotificationMessage?.let { it to { viewModel.clearNotificationMessage() } },
+        syncUiState.userNotificationMessage?.let { it to { syncViewModel.clearToast() } },
+        rosterUiState.userNotificationMessage?.let { it to { rosterViewModel.clearToast() } },
+        gradingUiState.userNotificationMessage?.let { it to { gradingViewModel.clearToast() } },
+        supportUiState.userNotificationMessage?.let { it to { studentSupportViewModel.clearToast() } },
+        examUiState.userNotificationMessage?.let { it to { examViewModel.clearToast() } },
+        plannerUiState.userNotificationMessage?.let { it to { plannerViewModel.clearToast() } },
+        settingsUiState.userNotificationMessage?.let { it to { settingsViewModel.clearToast() } },
+        analyticsUiState.userNotificationMessage?.let { it to { analyticsViewModel.clearToast() } },
+        attendanceUiState.userNotificationMessage?.let { it to { attendanceViewModel.clearToast() } }
+    ).firstOrNull()
+
+    LaunchedEffect(pendingNotification?.first) {
+        pendingNotification?.let { (msg, clear) ->
             snackbarHostState.showSnackbar(
                 message = msg,
                 withDismissAction = true,
                 duration = SnackbarDuration.Short
             )
-            syncViewModel.clearToast()
+            clear()
         }
     }
 
@@ -358,6 +371,9 @@ fun LmsMainScreen(
     BackHandler(enabled = examUiState.gradingExam != null) {
         examViewModel.closeGradingWorkspace()
     }
+    BackHandler(enabled = uiState.isSettingsOpen) {
+        viewModel.closeSettings()
+    }
     
     // We observe a simple state variable for the Google Account to trigger recomposition when signed in/out
     var googleAccount by remember { mutableStateOf(authManager.getSignedInAccount()) }
@@ -390,11 +406,12 @@ fun LmsMainScreen(
 
                 NavigationDrawerItem(
                     label = { Text("Home (All Classes)") },
-                    selected = showLandingScreen && !isAcademicCalendarOpen && !isSchoolManagementOpen,
+                    selected = showLandingScreen && !isAcademicCalendarOpen && !isSchoolManagementOpen && !isActivityHubOpen,
                     onClick = {
                         scope.launch { drawerState.close() }
                         isAcademicCalendarOpen = false
                         isSchoolManagementOpen = false
+                        isActivityHubOpen = false
                         showLandingScreen = true
                     },
                     icon = { Icon(Icons.Default.Home, contentDescription = "Home") },
@@ -457,6 +474,18 @@ fun LmsMainScreen(
                     modifier = Modifier.padding(horizontal = 12.dp)
                 )
                 
+                NavigationDrawerItem(
+                    label = { Text("Progress Analytics") },
+                    selected = !showLandingScreen && uiState.selectedTab == LmsTab.ANALYTICS,
+                    onClick = {
+                        scope.launch { drawerState.close() }
+                        showLandingScreen = false
+                        viewModel.selectTab(LmsTab.ANALYTICS)
+                    },
+                    icon = { Icon(Icons.Default.Assessment, contentDescription = "Progress Analytics") },
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                )
+
                 NavigationDrawerItem(
                     label = { Text("Examinations Hub") },
                     selected = false,
@@ -539,7 +568,7 @@ fun LmsMainScreen(
 
                 NavigationDrawerItem(
                     label = { 
-                        Text(if (uiState.isCheckingForUpdates) "Checking for Updates..." else "Check for Updates") 
+                        Text(if (settingsUiState.isCheckingForUpdates) "Checking for Updates..." else "Check for Updates") 
                     },
                     selected = false,
                     onClick = { 
@@ -577,6 +606,7 @@ fun LmsMainScreen(
             }
         }
     ) {
+        Box(modifier = Modifier.fillMaxSize()) {
         if (showLandingScreen) {
             if (showSchoolSelector && schoolUiState.schools.isNotEmpty()) {
                 SchoolSelectionScreen(
@@ -613,9 +643,23 @@ fun LmsMainScreen(
             modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
+            val headerClassrooms = remember(uiState.classrooms, schoolUiState.selectedSchoolFilterId, uiState.activeClassroom) {
+                val filterId = schoolUiState.selectedSchoolFilterId
+                if (filterId == null) {
+                    uiState.classrooms
+                } else {
+                    val filtered = uiState.classrooms.filter { it.schoolId == filterId }
+                    val active = uiState.activeClassroom
+                    if (active != null && filtered.none { it.id == active.id }) {
+                        listOf(active) + filtered
+                    } else {
+                        filtered
+                    }
+                }
+            }
             ClassroomHeader(
                 activeClassroom = uiState.activeClassroom,
-                classrooms = uiState.classrooms,
+                classrooms = headerClassrooms,
                 onSelectClassroom = { viewModel.selectClassroom(it.id) },
                 onMenuClick = { scope.launch { drawerState.open() } },
                 onManageClassrooms = { viewModel.selectTab(LmsTab.CLASSES) },
@@ -718,7 +762,9 @@ fun LmsMainScreen(
                         uiState = uiState,
                         viewModel = viewModel,
                         initialSubTab = academicInitialSubTab,
-                        rosterViewModel = rosterViewModel
+                        rosterViewModel = rosterViewModel,
+                        selectedSubTabOverride = academicInitialSubTab,
+                        onSubTabChange = { academicInitialSubTab = it }
                     )
                     LmsTab.ATTENDANCE -> AttendanceScreen(uiState = uiState, viewModel = viewModel)
                 }
@@ -783,39 +829,53 @@ fun LmsMainScreen(
 
     // 2. Add / Edit Student Dialog
     if (isAddEditStudentOpen) {
-        val activeClassId = uiState.activeClassroom?.id ?: 1L
-        val isClassroomLinked = !uiState.activeClassroom?.linkedSpreadsheetId.isNullOrBlank()
-        val initialStudent = rosterUiState.editingStudent
-        AddEditStudentDialog(
-            classroomId = activeClassId,
-            initialStudent = initialStudent,
-            isClassroomLinked = isClassroomLinked,
-            onDismiss = {
+        val activeClassId = rosterUiState.editingStudent?.classroomId ?: uiState.activeClassroom?.id
+        if (activeClassId == null) {
+            LaunchedEffect(Unit) {
                 rosterViewModel.closeAddEditStudent()
-                rosterViewModel.closeDialogs()
-            },
-            onSave = { student ->
-                rosterViewModel.saveStudent(student)
+                viewModel.showToast("Create or select a class before adding students")
             }
-        )
+        } else {
+            val isClassroomLinked = !uiState.activeClassroom?.linkedSpreadsheetId.isNullOrBlank()
+            val initialStudent = rosterUiState.editingStudent
+            AddEditStudentDialog(
+                classroomId = activeClassId,
+                initialStudent = initialStudent,
+                isClassroomLinked = isClassroomLinked,
+                onDismiss = {
+                    rosterViewModel.closeAddEditStudent()
+                    rosterViewModel.closeDialogs()
+                },
+                onSave = { student ->
+                    rosterViewModel.saveStudent(student)
+                }
+            )
+        }
     }
 
     // 3. Add / Edit Assignment Dialog
     if (isAddEditAssignmentOpen) {
-        val activeClassId = uiState.activeClassroom?.id ?: 1L
-        val initialAssignment = gradingUiState.editingAssignment
-        AddEditAssignmentDialog(
-            classroomId = activeClassId,
-            initialAssignment = initialAssignment,
-            onDismiss = {
+        val activeClassId = gradingUiState.editingAssignment?.classroomId ?: uiState.activeClassroom?.id
+        if (activeClassId == null) {
+            LaunchedEffect(Unit) {
                 gradingViewModel.closeAddEditAssignment()
-            },
-            onSave = { assignment ->
-                gradingViewModel.saveAssignment(assignment)
-            },
-            prefillTitle = gradingUiState.prefillAssignmentTitle,
-            prefillDescription = gradingUiState.prefillAssignmentDescription
-        )
+                viewModel.showToast("Create or select a class before adding assignments")
+            }
+        } else {
+            val initialAssignment = gradingUiState.editingAssignment
+            AddEditAssignmentDialog(
+                classroomId = activeClassId,
+                initialAssignment = initialAssignment,
+                onDismiss = {
+                    gradingViewModel.closeAddEditAssignment()
+                },
+                onSave = { assignment ->
+                    gradingViewModel.saveAssignment(assignment)
+                },
+                prefillTitle = gradingUiState.prefillAssignmentTitle,
+                prefillDescription = gradingUiState.prefillAssignmentDescription
+            )
+        }
     }
 
 
@@ -854,6 +914,7 @@ fun LmsMainScreen(
             liveAssessments = studentLiveAssessments,
             studentActivities = studentActivities,
             classroomName = uiState.activeClassroom?.name ?: "Classroom",
+            isClassroomLinked = !uiState.activeClassroom?.linkedSpreadsheetId.isNullOrBlank(),
             onDismiss = { viewModel.closeStudentProfile() },
             onEditStudent = {
                 viewModel.closeStudentProfile()
@@ -920,11 +981,10 @@ fun LmsMainScreen(
         )
     }
 
-    // Full student roster (add / edit / remove / re-assign)
+    // Full student roster (scoped to active classroom)
     if (isStudentRosterOpen) {
-        val displayList = if (uiState.allStudents.isEmpty()) uiState.students else uiState.allStudents
         StudentRosterScreen(
-            students = displayList,
+            students = uiState.students,
             classrooms = uiState.classrooms,
             activeClassroomId = uiState.activeClassroom?.id,
             onBack = { rosterViewModel.closeStudentRoster() },
@@ -947,7 +1007,7 @@ fun LmsMainScreen(
     // Discipline & Behavior Logging Dialog
     if (isAddEditDisciplineOpen && supportUiState.disciplineStudent != null) {
         val student = supportUiState.disciplineStudent!!
-        val activeClassId = uiState.activeClassroom?.id ?: 1L
+        val activeClassId = uiState.activeClassroom?.id ?: student.classroomId
         val availableStudents = if (supportUiState.students.isNotEmpty()) supportUiState.students else uiState.students
         DisciplineLogDialog(
             student = student,
@@ -976,34 +1036,41 @@ fun LmsMainScreen(
 
     // Live Class Formative Assessment Dialog
     if (isLiveAssessmentDialogOpen) {
-        val activeClassId = uiState.activeClassroom?.id ?: 1L
-        val suggestedTopics = remember(plannerUiState.lessonPlans, plannerUiState.lessonPlanSessions) {
-            (plannerUiState.lessonPlanSessions.mapNotNull { s ->
-                s.evaluationNote.takeIf { it.isNotBlank() } ?: s.learningOutcome.takeIf { it.isNotBlank() && !s.isClosingSession }
-            } + plannerUiState.lessonPlans.map { it.unitTitle })
-                .map { it.trim() }
-                .filter { it.isNotBlank() }
-                .distinct()
-                .take(12)
-        }
-        LiveAssessmentDialog(
-            initialStudent = supportUiState.liveAssessmentStudent,
-            students = supportUiState.students,
-            initialAssessment = supportUiState.editingLiveAssessment,
-            classroomId = activeClassId,
-            onDismiss = {
+        val activeClassId = uiState.activeClassroom?.id
+        if (activeClassId == null) {
+            LaunchedEffect(Unit) {
                 studentSupportViewModel.closeLiveAssessmentDialog()
-            },
-            onSave = { assessment ->
-                studentSupportViewModel.saveLiveAssessment(assessment)
-            },
-            onDelete = { assessment ->
-                studentSupportViewModel.deleteLiveAssessment(assessment)
-            },
-            prefillTopic = supportUiState.prefillLiveAssessmentTopic,
-            prefillTaskType = supportUiState.prefillLiveAssessmentTaskType,
-            suggestedTopics = suggestedTopics
-        )
+                viewModel.showToast("Create or select a class before logging assessments")
+            }
+        } else {
+            val suggestedTopics = remember(plannerUiState.lessonPlans, plannerUiState.lessonPlanSessions) {
+                (plannerUiState.lessonPlanSessions.mapNotNull { s ->
+                    s.evaluationNote.takeIf { it.isNotBlank() } ?: s.learningOutcome.takeIf { it.isNotBlank() && !s.isClosingSession }
+                } + plannerUiState.lessonPlans.map { it.unitTitle })
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .take(12)
+            }
+            LiveAssessmentDialog(
+                initialStudent = supportUiState.liveAssessmentStudent,
+                students = supportUiState.students,
+                initialAssessment = supportUiState.editingLiveAssessment,
+                classroomId = activeClassId,
+                onDismiss = {
+                    studentSupportViewModel.closeLiveAssessmentDialog()
+                },
+                onSave = { assessment ->
+                    studentSupportViewModel.saveLiveAssessment(assessment)
+                },
+                onDelete = { assessment ->
+                    studentSupportViewModel.deleteLiveAssessment(assessment)
+                },
+                prefillTopic = supportUiState.prefillLiveAssessmentTopic,
+                prefillTaskType = supportUiState.prefillLiveAssessmentTaskType,
+                suggestedTopics = suggestedTopics
+            )
+        }
     }
 
     // Delete Student Confirmation Dialog
@@ -1093,9 +1160,14 @@ fun LmsMainScreen(
     }
 
     // App Update Dialog
-    if (uiState.isUpdateDialogOpen && uiState.updateInfo != null) {
+    if (settingsUiState.isUpdateDialogOpen && settingsUiState.updateInfo != null) {
         UpdateAlertDialog(
-            updateInfo = uiState.updateInfo!!,
+            updateInfo = settingsUiState.updateInfo!!,
+            isDownloading = settingsUiState.isDownloadingUpdate,
+            downloadProgress = settingsUiState.updateDownloadProgress,
+            downloadedApkPath = settingsUiState.downloadedApkPath,
+            downloadError = settingsUiState.updateDownloadError,
+            onDownloadUpdate = { settingsViewModel.downloadAndPrepareUpdate() },
             onDismiss = { settingsViewModel.closeUpdateDialog() }
         )
     }
@@ -1165,6 +1237,13 @@ fun LmsMainScreen(
             }
         )
     }
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 16.dp)
+            )
+        }
     }
 }
 }

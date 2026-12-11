@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -37,12 +39,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -103,17 +105,16 @@ fun StudentRosterScreen(
 
     var searchQuery by remember { mutableStateOf("") }
     var studentSortOrder by rememberSaveable { mutableStateOf(StudentSortOrder.NAME) }
-    var filterClassroomId by remember { mutableStateOf<Long?>(activeClassroomId) }
     var studentToDelete by remember { mutableStateOf<StudentEntity?>(null) }
     var studentToReassign by remember { mutableStateOf<StudentEntity?>(null) }
 
     val classroomMap = remember(classrooms) { classrooms.associateBy { it.id } }
-    val activeClassroom = classroomMap[filterClassroomId]
-    val isClassroomLinked = activeClassroom?.linkedSpreadsheetId != null
+    val activeClassroom = activeClassroomId?.let { classroomMap[it] }
+    val isClassroomLinked = !activeClassroom?.linkedSpreadsheetId.isNullOrBlank()
 
-    val filtered = remember(students, searchQuery, filterClassroomId, studentSortOrder) {
+    val filtered = remember(students, searchQuery, activeClassroomId, studentSortOrder) {
         students.filter { s ->
-            val matchesClass = filterClassroomId == null || s.classroomId == filterClassroomId
+            val matchesClass = activeClassroomId == null || s.classroomId == activeClassroomId
             val q = searchQuery.trim().lowercase()
             val matchesSearch = q.isEmpty() ||
                 s.name.lowercase().contains(q) ||
@@ -131,9 +132,17 @@ fun StudentRosterScreen(
                     Column {
                         Text("Student Roster", fontWeight = FontWeight.Bold)
                         Text(
-                            text = "${filtered.size} student${if (filtered.size == 1) "" else "s"}",
+                            text = buildString {
+                                activeClassroom?.name?.let {
+                                    append(it)
+                                    append(" • ")
+                                }
+                                append("${filtered.size} student${if (filtered.size == 1) "" else "s"}")
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 },
@@ -143,28 +152,26 @@ fun StudentRosterScreen(
                     }
                 },
                 actions = {
-                    if (!isClassroomLinked) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (onImportCsv != null) {
+                            IconButton(onClick = {
+                                csvPickerLauncher.launch(
+                                    arrayOf("text/csv", "text/comma-separated-values", "text/tab-separated-values", "text/plain", "*/*")
+                                )
+                            }) {
+                                Icon(Icons.Default.FileUpload, contentDescription = "Import CSV Roster")
+                            }
+                        }
+                        FilledTonalButton(
+                            onClick = onAddStudent,
+                            modifier = Modifier.padding(end = 8.dp)
                         ) {
-                            if (onImportCsv != null) {
-                                IconButton(onClick = {
-                                    csvPickerLauncher.launch(
-                                        arrayOf("text/csv", "text/comma-separated-values", "text/tab-separated-values", "text/plain", "*/*")
-                                    )
-                                }) {
-                                    Icon(Icons.Default.FileUpload, contentDescription = "Import CSV Roster")
-                                }
-                            }
-                            FilledTonalButton(
-                                onClick = onAddStudent,
-                                modifier = Modifier.padding(end = 8.dp)
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Add")
-                            }
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Add")
                         }
                     }
                 },
@@ -174,133 +181,109 @@ fun StudentRosterScreen(
             )
         }
     ) { padding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 16.dp)
+                .imePadding()
+                .padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (isClassroomLinked) {
-                Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                item(key = "linked_banner") {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = "Roster managed via linked Google Sheet",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                }
-            }
-
-            // Search
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Search name, ID, or email") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp)
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                StudentSortControl(
-                    order = studentSortOrder,
-                    onOrderSelected = { studentSortOrder = it }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Classroom filter chips
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = filterClassroomId == null,
-                    onClick = { filterClassroomId = null },
-                    label = { Text("All classes") }
-                )
-                classrooms.take(4).forEach { c ->
-                    FilterChip(
-                        selected = filterClassroomId == c.id,
-                        onClick = { filterClassroomId = c.id },
-                        label = {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                text = c.name,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                text = "Linked to Google Sheet • 2-way sync enabled (upload pushes offline changes)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         }
-                    )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            item(key = "search_sort") {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("Search name, ID, or email") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear")
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        StudentSortControl(
+                            order = studentSortOrder,
+                            onOrderSelected = { studentSortOrder = it }
+                        )
+                    }
+                }
+            }
 
             if (filtered.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            Icons.Default.People,
-                            contentDescription = null,
-                            modifier = Modifier.size(48.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = if (searchQuery.isNotEmpty()) "No matching students" else "No students yet",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Button(onClick = onAddStudent) {
-                            Icon(Icons.Default.Add, contentDescription = null)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Add student")
+                item(key = "empty_state") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 48.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                Icons.Default.People,
+                                contentDescription = null,
+                                modifier = Modifier.size(48.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = if (searchQuery.isNotEmpty()) "No matching students" else "No students yet",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (searchQuery.isBlank() && activeClassroomId != null) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Button(onClick = onAddStudent) {
+                                    Icon(Icons.Default.Add, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Add student")
+                                }
+                            }
                         }
                     }
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(filtered, key = { it.id }) { student ->
-                        StudentRosterRow(
-                            student = student,
-                            classroomName = classroomMap[student.classroomId]?.name ?: "—",
-                            onEdit = { onEditStudent(student) },
-                            onDelete = { studentToDelete = student },
-                            onReassign = { studentToReassign = student },
-                            onLogDiscipline = { onLogDiscipline(student) }
-                        )
-                    }
+                items(filtered, key = { it.id }) { student ->
+                    StudentRosterRow(
+                        student = student,
+                        classroomName = classroomMap[student.classroomId]?.name ?: "—",
+                        canReassign = classrooms.size > 1,
+                        onEdit = { onEditStudent(student) },
+                        onDelete = { studentToDelete = student },
+                        onReassign = { studentToReassign = student },
+                        onLogDiscipline = { onLogDiscipline(student) }
+                    )
                 }
             }
         }
@@ -345,14 +328,23 @@ fun StudentRosterScreen(
 private fun StudentRosterRow(
     student: StudentEntity,
     classroomName: String,
+    canReassign: Boolean,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onReassign: () -> Unit,
     onLogDiscipline: () -> Unit = {}
 ) {
+    var showMenu by remember { mutableStateOf(false) }
+    val subtitleText = remember(student.studentNumber, student.email, classroomName) {
+        listOfNotNull(
+            student.studentNumber.takeIf { it.isNotBlank() }?.let { "ID: $it" },
+            student.email.takeIf { it.isNotBlank() }
+        ).joinToString(" • ").ifBlank { classroomName }
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
         ),
@@ -361,13 +353,12 @@ private fun StudentRosterRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Avatar
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(38.dp)
                     .clip(CircleShape)
                     .background(Color(student.avatarColorHex)),
                 contentAlignment = Alignment.Center
@@ -376,7 +367,7 @@ private fun StudentRosterRow(
                     text = student.name.take(1).uppercase(),
                     color = MaterialTheme.colorScheme.onPrimary,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
+                    fontSize = 15.sp
                 )
             }
 
@@ -385,46 +376,87 @@ private fun StudentRosterRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = student.name,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = student.studentNumber,
+                    text = subtitleText,
                     fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = classroomName,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Medium
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
-            IconButton(onClick = onLogDiscipline) {
-                Icon(
-                    Icons.Default.AddComment,
-                    contentDescription = "Log Behavior / Discipline",
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-            IconButton(onClick = onReassign) {
-                Icon(
-                    Icons.Default.SwapHoriz,
-                    contentDescription = "Re-assign class",
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-            IconButton(onClick = onEdit) {
-                Icon(Icons.Default.Edit, contentDescription = "Edit")
-            }
-            IconButton(onClick = onDelete) {
-                Icon(
-                    Icons.Default.Delete,
-                    contentDescription = "Delete",
-                    tint = MaterialTheme.colorScheme.error
-                )
+            Box {
+                IconButton(onClick = { showMenu = true }) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = "Student actions",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                DropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Log Behavior / Discipline") },
+                        onClick = {
+                            showMenu = false
+                            onLogDiscipline()
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.AddComment,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    )
+                    if (canReassign) {
+                        DropdownMenuItem(
+                            text = { Text("Re-assign class") },
+                            onClick = {
+                                showMenu = false
+                                onReassign()
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.SwapHoriz,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Edit") },
+                        onClick = {
+                            showMenu = false
+                            onEdit()
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Default.Edit, contentDescription = null)
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Remove", color = MaterialTheme.colorScheme.error) },
+                        onClick = {
+                            showMenu = false
+                            onDelete()
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    )
+                }
             }
         }
     }

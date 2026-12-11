@@ -130,9 +130,12 @@ class SyncRepository(
         var updatedCount = 0
         
         for (parsed in parsedStudents) {
-            val existing = existingStudents.find { 
-                (it.studentNumber.isNotBlank() && it.studentNumber == parsed.studentNumber) || 
-                (it.name.equals(parsed.name, ignoreCase = true)) 
+            val existing = existingStudents.find { candidate ->
+                if (parsed.studentNumber.isNotBlank() && candidate.studentNumber.isNotBlank()) {
+                    candidate.studentNumber.equals(parsed.studentNumber, ignoreCase = true)
+                } else {
+                    candidate.name.equals(parsed.name, ignoreCase = true)
+                }
             }
             
             if (existing != null) {
@@ -622,9 +625,14 @@ class SyncRepository(
             val passMarks = configRow.find { it.toString().startsWith("Pass Marks:", ignoreCase = true) }?.toString()?.substringAfter(":")?.trim()?.toDoubleOrNull() ?: 40.0
             val topic = configRow.find { it.toString().startsWith("Topic:", ignoreCase = true) }?.toString()?.substringAfter(":")?.trim() ?: ""
 
-            // Find or Create ExamEntity
+            // Find or Create ExamEntity (match exact title or prefixed sheet tab name)
             val existingExams = database.examDao().getExamsForClassroomOnce(classroomId)
-            var exam = existingExams.find { it.title.equals(title, ignoreCase = true) && it.category == category }
+            var exam = existingExams.find {
+                it.category == category && (
+                    it.title.equals(title, ignoreCase = true) ||
+                        title.equals("${it.category.sheetPrefix}-${it.title}", ignoreCase = true)
+                    )
+            }
             
             if (exam == null) {
                 val newExam = ExamEntity(
@@ -700,8 +708,19 @@ class SyncRepository(
             return@withContext "Upload failed: Cannot access Google Sheet."
         }
 
+        val exams = database.examDao().getExamsForClassroomOnce(classroomId)
+        fun examSheetTitle(exam: ExamEntity): String {
+            val raw = if (exam.title.startsWith(exam.category.sheetPrefix, ignoreCase = true)) {
+                exam.title
+            } else {
+                "${exam.category.sheetPrefix}-${exam.title.ifBlank { exam.id.toString() }}"
+            }
+            return raw.replace(Regex("[\\[\\]:*?/\\\\]"), "_").take(95)
+        }
+
         val existingTitles = spreadsheet.sheets?.map { it.properties.title }?.toSet() ?: emptySet()
-        val requiredSheets = listOf("Attendance", "Homework", "Grades", "Interventions", "Discipline_Log")
+        val requiredSheets = listOf("Attendance", "Homework", "Grades", "Interventions", "Discipline_Log") +
+            exams.map { examSheetTitle(it) }.distinct()
         val missingSheets = requiredSheets.filter { !existingTitles.contains(it) }
 
         if (missingSheets.isNotEmpty()) {
@@ -716,6 +735,103 @@ class SyncRepository(
         }
 
         try {
+            // 0. Export / Upsert Main Roster Tab (2-Way Sync)
+            val rosterSheetTitle = spreadsheet.sheets?.firstOrNull()?.properties?.title ?: "Sheet1"
+            val existingRosterRows = try {
+                api.getSheetValues(spreadsheetId, "$rosterSheetTitle!A:Z", authHeader).values ?: emptyList()
+            } catch (e: Exception) {
+                SafeLogger.d(TAG, "Could not read existing roster tab '$rosterSheetTitle': ${e.message}")
+                emptyList()
+            }
+
+            val headers = if (existingRosterRows.isNotEmpty() && existingRosterRows[0].isNotEmpty()) {
+                existingRosterRows[0].toMutableList()
+            } else {
+                mutableListOf("Student ID", "Name", "Email")
+            }
+
+            var studentNumberIdx = headers.indexOfFirst { it.equals("Student Number", ignoreCase = true) || it.equals("Student ID", ignoreCase = true) }
+            var nameIdx = headers.indexOfFirst { it.equals("Name", ignoreCase = true) || it.equals("Student Name", ignoreCase = true) || it.equals("First Name", ignoreCase = true) }
+            var emailIdx = headers.indexOfFirst { it.equals("Email", ignoreCase = true) }
+
+            if (studentNumberIdx == -1) {
+                headers.add("Student ID")
+                studentNumberIdx = headers.lastIndex
+            }
+            if (nameIdx == -1) {
+                headers.add("Name")
+                nameIdx = headers.lastIndex
+            }
+            if (emailIdx == -1) {
+                headers.add("Email")
+                emailIdx = headers.lastIndex
+            }
+
+            val updatedRosterRows = mutableListOf<List<String>>()
+            updatedRosterRows.add(headers)
+            val matchedStudentIds = mutableSetOf<Long>()
+
+            for (i in 1 until existingRosterRows.size) {
+                val existingRow = existingRosterRows[i]
+                if (existingRow.all { it.isBlank() }) continue
+
+                val rowNumber = existingRow.getOrNull(studentNumberIdx)?.trim().orEmpty()
+                val rowName = existingRow.getOrNull(nameIdx)?.trim().orEmpty()
+
+                val matchedStudent = students.find { s ->
+                    if (rowNumber.isNotBlank() && s.studentNumber.isNotBlank()) {
+                        s.studentNumber.equals(rowNumber, ignoreCase = true)
+                    } else if (rowName.isNotBlank()) {
+                        s.name.equals(rowName, ignoreCase = true)
+                    } else {
+                        false
+                    }
+                }
+
+                if (matchedStudent != null) {
+                    matchedStudentIds.add(matchedStudent.id)
+                    val newRow = MutableList(headers.size) { col -> existingRow.getOrNull(col).orEmpty() }
+                    newRow[studentNumberIdx] = matchedStudent.studentNumber
+                    newRow[nameIdx] = matchedStudent.name
+                    newRow[emailIdx] = matchedStudent.email
+                    headers.forEachIndexed { col, header ->
+                        if (col != studentNumberIdx && col != nameIdx && col != emailIdx) {
+                            matchedStudent.customAttributes[header]?.let { attrVal ->
+                                newRow[col] = attrVal
+                            }
+                        }
+                    }
+                    updatedRosterRows.add(newRow)
+                } else {
+                    val paddedRow = MutableList(headers.size) { col -> existingRow.getOrNull(col).orEmpty() }
+                    updatedRosterRows.add(paddedRow)
+                }
+            }
+
+            for (student in students) {
+                if (student.id !in matchedStudentIds) {
+                    val newRow = MutableList(headers.size) { "" }
+                    newRow[studentNumberIdx] = student.studentNumber
+                    newRow[nameIdx] = student.name
+                    newRow[emailIdx] = student.email
+                    headers.forEachIndexed { col, header ->
+                        if (col != studentNumberIdx && col != nameIdx && col != emailIdx) {
+                            student.customAttributes[header]?.let { attrVal ->
+                                newRow[col] = attrVal
+                            }
+                        }
+                    }
+                    updatedRosterRows.add(newRow)
+                }
+            }
+
+            api.updateSheetValues(
+                spreadsheetId = spreadsheetId,
+                range = "$rosterSheetTitle!A1",
+                authHeader = authHeader,
+                body = ValueRange("$rosterSheetTitle!A1", "ROWS", updatedRosterRows)
+            )
+
             // 1. Export Attendance
             val attendanceRecords = database.attendanceDao().getAttendanceForClassroomOnce(classroomId)
             val distinctDates = attendanceRecords.map { it.date }.distinct().sorted()
@@ -863,9 +979,8 @@ class SyncRepository(
             )
 
             // 6. Export Exams & Marks
-            val exams = database.examDao().getExamsForClassroomOnce(classroomId)
             for (exam in exams) {
-                val sheetTitle = exam.title.ifBlank { "${exam.category.sheetPrefix}-${exam.id}" }
+                val sheetTitle = examSheetTitle(exam)
                 val examMarks = database.examDao().getMarksForExamOnce(exam.id)
                 val examRows = mutableListOf<List<String>>()
 

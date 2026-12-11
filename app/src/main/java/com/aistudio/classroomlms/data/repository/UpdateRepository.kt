@@ -8,11 +8,13 @@ import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -79,6 +81,73 @@ class UpdateRepository @Inject constructor() {
 
             Result.success(updateInfo)
         } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun downloadApk(
+        downloadUrl: String,
+        destinationFile: File,
+        expectedSha256: String? = null,
+        onProgress: (Float) -> Unit = {}
+    ): Result<File> = withContext(Dispatchers.IO) {
+        val tempFile = File(destinationFile.parentFile, "${destinationFile.name}.tmp")
+        try {
+            destinationFile.parentFile?.mkdirs()
+            if (tempFile.exists()) tempFile.delete()
+
+            val downloadClient = OkHttpClient.Builder()
+                .connectTimeout(20, TimeUnit.SECONDS)
+                .readTimeout(120, TimeUnit.SECONDS)
+                .followRedirects(true)
+                .followSslRedirects(true)
+                .build()
+
+            val request = Request.Builder().url(downloadUrl).build()
+            downloadClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    return@withContext Result.failure(
+                        IllegalStateException("Download failed with HTTP ${response.code}")
+                    )
+                }
+                val body = response.body ?: return@withContext Result.failure(
+                    IllegalStateException("Empty download response")
+                )
+                val totalBytes = body.contentLength()
+                var bytesCopied = 0L
+
+                body.byteStream().use { input ->
+                    FileOutputStream(tempFile).use { output ->
+                        val buffer = ByteArray(8192)
+                        var read: Int
+                        while (input.read(buffer).also { read = it } != -1) {
+                            output.write(buffer, 0, read)
+                            bytesCopied += read
+                            if (totalBytes > 0L) {
+                                onProgress((bytesCopied.toFloat() / totalBytes).coerceIn(0f, 1f))
+                            }
+                        }
+                        output.flush()
+                    }
+                }
+            }
+
+            if (!expectedSha256.isNullOrBlank() && !verifyFileSha256(tempFile, expectedSha256)) {
+                tempFile.delete()
+                return@withContext Result.failure(
+                    SecurityException("Downloaded APK failed SHA-256 verification")
+                )
+            }
+
+            if (destinationFile.exists()) destinationFile.delete()
+            if (!tempFile.renameTo(destinationFile)) {
+                tempFile.copyTo(destinationFile, overwrite = true)
+                tempFile.delete()
+            }
+            onProgress(1f)
+            Result.success(destinationFile)
+        } catch (e: Exception) {
+            tempFile.delete()
             Result.failure(e)
         }
     }

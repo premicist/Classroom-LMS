@@ -197,4 +197,31 @@ object Migrations {
             db.execSQL("CREATE INDEX IF NOT EXISTS `index_classroom_activities_date` ON `classroom_activities` (`date`)")
         }
     }
+
+    val MIGRATION_13_14 = object : Migration(13, 14) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `web_submissions` (
+                    `id` TEXT NOT NULL,
+                    `sourceType` TEXT NOT NULL,
+                    `setOrTestId` TEXT NOT NULL,
+                    `rowNumber` INTEGER NOT NULL,
+                    `studentName` TEXT NOT NULL,
+                    `studentClass` TEXT NOT NULL,
+                    `section` TEXT NOT NULL,
+                    `rollNo` TEXT NOT NULL,
+                    `numericalScore` REAL,
+                    `numericalTotal` REAL,
+                    `answersJson` TEXT NOT NULL,
+                    `teacherGrade` TEXT NOT NULL,
+                    `teacherRemarks` TEXT NOT NULL,
+                    `submittedAt` TEXT NOT NULL,
+                    `syncedAt` INTEGER NOT NULL,
+                    PRIMARY KEY(`id`)
+                )
+                """.trimIndent()
+            )
+        }
+    }
 }

@@ -1,9 +1,13 @@
 package com.aistudio.classroomlms.ui.screens
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -49,33 +53,28 @@ fun SettingsScreen(
     onDismiss: () -> Unit
 ) {
     val syncUiState by syncViewModel.uiState.collectAsStateWithLifecycle()
-    var schoolName by remember { mutableStateOf(uiState.settings.schoolName) }
-    var reportHeader by remember { mutableStateOf(uiState.settings.reportHeader) }
-    var reportFooter by remember { mutableStateOf(uiState.settings.reportFooter) }
-    var signaturePlaceholder by remember { mutableStateOf(uiState.settings.signaturePlaceholder) }
-    var backgroundTemplatePath by remember { mutableStateOf(uiState.settings.backgroundTemplatePath) }
-    var isLandscapeA4 by remember { mutableStateOf(uiState.settings.isLandscapeA4) }
-    var isBiometricLockEnabled by remember { mutableStateOf(uiState.settings.isBiometricLockEnabled) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
-    // Grading Rules & Weightage
-    var hwWeight by remember { mutableStateOf(uiState.settings.hwWeight.toInt().toString()) }
-    var quizWeight by remember { mutableStateOf(uiState.settings.quizWeight.toInt().toString()) }
-    var projectWeight by remember { mutableStateOf(uiState.settings.projectWeight.toInt().toString()) }
-    var examWeight by remember { mutableStateOf(uiState.settings.examWeight.toInt().toString()) }
+    BackHandler { onDismiss() }
+
+    var schoolName by remember(uiState.settings) { mutableStateOf(uiState.settings.schoolName) }
+    var reportHeader by remember(uiState.settings) { mutableStateOf(uiState.settings.reportHeader) }
+    var reportFooter by remember(uiState.settings) { mutableStateOf(uiState.settings.reportFooter) }
+    var signaturePlaceholder by remember(uiState.settings) { mutableStateOf(uiState.settings.signaturePlaceholder) }
+    var backgroundTemplatePath by remember(uiState.settings) { mutableStateOf(uiState.settings.backgroundTemplatePath) }
+    var isLandscapeA4 by remember(uiState.settings) { mutableStateOf(uiState.settings.isLandscapeA4) }
+    var isBiometricLockEnabled by remember(uiState.settings) { mutableStateOf(uiState.settings.isBiometricLockEnabled) }
 
     fun performSave() {
-        val updatedSettings = LmsSettings(
+        val updatedSettings = uiState.settings.copy(
             schoolName = schoolName,
             reportHeader = reportHeader,
             reportFooter = reportFooter,
             signaturePlaceholder = signaturePlaceholder,
             backgroundTemplatePath = backgroundTemplatePath,
             isLandscapeA4 = isLandscapeA4,
-            isBiometricLockEnabled = isBiometricLockEnabled,
-            hwWeight = hwWeight.toDoubleOrNull() ?: 20.0,
-            quizWeight = quizWeight.toDoubleOrNull() ?: 30.0,
-            projectWeight = projectWeight.toDoubleOrNull() ?: 20.0,
-            examWeight = examWeight.toDoubleOrNull() ?: 30.0
+            isBiometricLockEnabled = isBiometricLockEnabled
         )
         viewModel.saveSettings(updatedSettings)
         onDismiss()
@@ -85,7 +84,23 @@ fun SettingsScreen(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
-            backgroundTemplatePath = uri.toString()
+            scope.launch {
+                val savedPath = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val dir = File(context.filesDir, "templates").apply { mkdirs() }
+                        val destFile = File(dir, "report_bg_${System.currentTimeMillis()}.jpg")
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            destFile.outputStream().use { output -> input.copyTo(output) }
+                        } ?: return@runCatching null
+                        destFile.absolutePath
+                    }.getOrNull()
+                }
+                if (savedPath != null) {
+                    backgroundTemplatePath = savedPath
+                } else {
+                    viewModel.showToast("Could not copy selected image")
+                }
+            }
         }
     }
 
@@ -110,6 +125,7 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -331,75 +347,23 @@ fun SettingsScreen(
                 }
             }
 
-            // SECTION 2: GRADING RULES & CATEGORY WEIGHTAGE
+            // SECTION 2: GRADING RULES & TERM WEIGHTING INFO
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Grading Rules & Category Weightage",
+                        text = "Grading Rules & Term Weighting",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Set category weight percentages for final grade and GPA calculations (must sum to 100%):",
+                        text = "Term weighting (Homework/Quiz, Project, and Exam percentages) is configured directly in Academic → Gradebook → Term Weighting so it stays synced with your live gradebook.",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = hwWeight,
-                            onValueChange = { hwWeight = it },
-                            label = { Text("Homework %") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = quizWeight,
-                            onValueChange = { quizWeight = it },
-                            label = { Text("Quizzes %") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = projectWeight,
-                            onValueChange = { projectWeight = it },
-                            label = { Text("Projects %") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = examWeight,
-                            onValueChange = { examWeight = it },
-                            label = { Text("Exams %") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    val totalWeight = (hwWeight.toIntOrNull() ?: 0) +
-                            (quizWeight.toIntOrNull() ?: 0) +
-                            (projectWeight.toIntOrNull() ?: 0) +
-                            (examWeight.toIntOrNull() ?: 0)
-
-                    Text(
-                        text = "Total Weight: $totalWeight% ${if (totalWeight == 100) "✓ Valid" else "⚠️ Must equal 100%"}",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (totalWeight == 100) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                     )
                 }
             }
