@@ -14,6 +14,7 @@ import com.aistudio.classroomlms.data.entity.StudentEntity
 import com.aistudio.classroomlms.data.entity.WebSubmissionEntity
 import com.aistudio.classroomlms.data.repository.WebExamSyncRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 enum class WebSourceFilter(val label: String) {
@@ -250,7 +252,9 @@ class WebReviewViewModel @Inject constructor(
         viewModelScope.launch {
             val numericMark = grade.trim().toDoubleOrNull()
             if (targetExamId != null && targetStudentId != null && numericMark != null) {
-                val targetExam = examDao.getAllExamsOnce().find { it.id == targetExamId }
+                val targetExam = withContext(Dispatchers.IO) {
+                    examDao.getAllExamsOnce().find { it.id == targetExamId }
+                }
                 if (targetExam != null && (numericMark < 0.0 || numericMark > targetExam.fullMarks)) {
                     _uiState.update {
                         it.copy(
@@ -272,27 +276,29 @@ class WebReviewViewModel @Inject constructor(
             )
 
             if (targetExamId != null && targetStudentId != null && numericMark != null) {
-                val existing = examDao.getMarksForExamOnce(targetExamId)
-                    .find { it.studentId == targetStudentId }
-                if (existing != null) {
-                    examDao.updateMark(
-                        existing.copy(
-                            marksObtained = numericMark,
-                            remarks = remarks.trim(),
-                            isAbsent = false,
-                            updatedAt = System.currentTimeMillis()
+                withContext(Dispatchers.IO) {
+                    val existing = examDao.getMarksForExamOnce(targetExamId)
+                        .find { it.studentId == targetStudentId }
+                    if (existing != null) {
+                        examDao.updateMark(
+                            existing.copy(
+                                marksObtained = numericMark,
+                                remarks = remarks.trim(),
+                                isAbsent = false,
+                                updatedAt = System.currentTimeMillis()
+                            )
                         )
-                    )
-                } else {
-                    examDao.insertMark(
-                        ExamMarkEntity(
-                            examId = targetExamId,
-                            studentId = targetStudentId,
-                            marksObtained = numericMark,
-                            remarks = remarks.trim(),
-                            isAbsent = false
+                    } else {
+                        examDao.insertMark(
+                            ExamMarkEntity(
+                                examId = targetExamId,
+                                studentId = targetStudentId,
+                                marksObtained = numericMark,
+                                remarks = remarks.trim(),
+                                isAbsent = false
+                            )
                         )
-                    )
+                    }
                 }
             }
 

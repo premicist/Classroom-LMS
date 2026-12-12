@@ -503,6 +503,36 @@ private fun WebSubmissionReviewDialog(
                         }
                     }
                 )
+            },
+            bottomBar = {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 3.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .imePadding()
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                onSave(
+                                    gradeText,
+                                    remarksText,
+                                    if (recordToExam) selectedExam?.id else null,
+                                    if (recordToExam) matchedStudent?.id else null
+                                )
+                            },
+                            enabled = !isSaving && gradeText.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (isSaving) "Saving…" else "Save Marks & Sync to Sheet")
+                        }
+                    }
+                }
             }
         ) { innerPadding ->
             Column(
@@ -658,21 +688,6 @@ private fun WebSubmissionReviewDialog(
                             }
                         }
                     }
-                }
-
-                Button(
-                    onClick = {
-                        onSave(
-                            gradeText,
-                            remarksText,
-                            if (recordToExam) selectedExam?.id else null,
-                            if (recordToExam) matchedStudent?.id else null
-                        )
-                    },
-                    enabled = !isSaving && gradeText.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(if (isSaving) "Saving…" else "Save Marks & Sync to Sheet")
                 }
             }
         }
