@@ -43,18 +43,18 @@ android {
       val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
       val keystoreFile = file(keystorePath)
       if (keystoreFile.exists()) {
-        val storePassword = System.getenv("STORE_PASSWORD")
-        val keyPassword = System.getenv("KEY_PASSWORD")
-        if (storePassword.isNullOrBlank()) {
+        val envStorePassword = System.getenv("STORE_PASSWORD")
+        val envKeyPassword = System.getenv("KEY_PASSWORD")
+        if (envStorePassword.isNullOrBlank()) {
           throw GradleException("STORE_PASSWORD is required when KEYSTORE_PATH points to a keystore")
         }
-        if (keyPassword.isNullOrBlank()) {
+        if (envKeyPassword.isNullOrBlank()) {
           throw GradleException("KEY_PASSWORD is required when KEYSTORE_PATH points to a keystore")
         }
         storeFile = keystoreFile
-        storePassword = storePassword
-        keyAlias = "upload"
-        keyPassword = keyPassword
+        storePassword = envStorePassword
+        keyAlias = System.getenv("KEY_ALIAS") ?: "upload"
+        keyPassword = envKeyPassword
       }
     }
   }
@@ -181,6 +181,7 @@ dependencies {
   androidTestImplementation(libs.androidx.espresso.core)
   androidTestImplementation(libs.androidx.junit)
   androidTestImplementation(libs.androidx.runner)
+  debugImplementation(libs.androidx.compose.ui.test.manifest)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
   debugImplementation(libs.androidx.compose.ui.tooling)
   ksp(libs.androidx.room.compiler)
