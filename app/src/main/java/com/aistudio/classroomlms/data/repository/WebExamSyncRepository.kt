@@ -11,7 +11,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,13 +31,14 @@ class WebExamSyncRepository @Inject constructor(
 
     suspend fun syncRosterToWeb(
         scheduledUrl: String,
-        pin: String,
+        token: String,
         studentClass: String,
         section: String,
         students: List<StudentEntity>
     ): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             require(scheduledUrl.isNotBlank()) { "Scheduled Tests Web App URL is not configured." }
+            require(token.isNotBlank()) { "Scheduled Tests API token is not configured." }
             val compositeRegex = Regex("^(\\d+)\\s*([A-Za-z]+)\\s*-\\s*(\\d+)$")
             val fallbackClass = Regex("\\d+").find(studentClass)?.value ?: studentClass.trim()
             val array = JSONArray()
@@ -70,7 +70,7 @@ class WebExamSyncRepository @Inject constructor(
 
             val payload = JSONObject().apply {
                 put("action", "sync_roster")
-                put("pin", pin.trim())
+                put("token", token.trim())
                 put("class", resolvedClass)
                 put("section", resolvedSection)
                 put("students", array)
@@ -84,11 +84,15 @@ class WebExamSyncRepository @Inject constructor(
         }
     }
 
-    suspend fun fetchPracticeSubmissions(practiceUrl: String, pin: String): Result<Int> = withContext(Dispatchers.IO) {
+    suspend fun fetchPracticeSubmissions(practiceUrl: String, token: String): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             require(practiceUrl.isNotBlank()) { "Practice Web App URL is not configured." }
-            val encodedPin = URLEncoder.encode(pin.trim(), "UTF-8")
-            val json = executeGet("$practiceUrl?action=list&pin=$encodedPin")
+            require(token.isNotBlank()) { "Practice API token is not configured." }
+            val payload = JSONObject().apply {
+                put("action", "list")
+                put("token", token.trim())
+            }
+            val json = executePost(practiceUrl, payload.toString())
             if (!json.optBoolean("ok", false)) {
                 error(json.optString("error", "Failed to fetch practice submissions"))
             }
@@ -127,11 +131,15 @@ class WebExamSyncRepository @Inject constructor(
         }
     }
 
-    suspend fun fetchScheduledSubmissions(scheduledUrl: String, pin: String): Result<Int> = withContext(Dispatchers.IO) {
+    suspend fun fetchScheduledSubmissions(scheduledUrl: String, token: String): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             require(scheduledUrl.isNotBlank()) { "Scheduled Tests Web App URL is not configured." }
-            val encodedPin = URLEncoder.encode(pin.trim(), "UTF-8")
-            val json = executeGet("$scheduledUrl?action=list_submissions&pin=$encodedPin")
+            require(token.isNotBlank()) { "Scheduled Tests API token is not configured." }
+            val payload = JSONObject().apply {
+                put("action", "list_submissions")
+                put("token", token.trim())
+            }
+            val json = executePost(scheduledUrl, payload.toString())
             if (!json.optBoolean("ok", false)) {
                 error(json.optString("error", "Failed to fetch scheduled test submissions"))
             }
@@ -172,16 +180,17 @@ class WebExamSyncRepository @Inject constructor(
 
     suspend fun saveGradeToSheet(
         scriptUrl: String,
-        pin: String,
+        token: String,
         submission: WebSubmissionEntity,
         grade: String,
         remarks: String
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             require(scriptUrl.isNotBlank()) { "Web App URL is not configured." }
+            require(token.isNotBlank()) { "API token is not configured for this endpoint." }
             val payload = JSONObject().apply {
                 put("action", if (submission.sourceType == "PRACTICE") "grade_practice" else "grade_test")
-                put("pin", pin.trim())
+                put("token", token.trim())
                 put("practice_set_id", submission.setOrTestId)
                 put("row_number", submission.rowNumber)
                 put("teacher_grade", grade.trim())
@@ -195,14 +204,25 @@ class WebExamSyncRepository @Inject constructor(
         }
     }
 
-    private fun executeGet(url: String): JSONObject {
-        val request = Request.Builder().url(url).get().build()
-        client.newCall(request).execute().use { response ->
-            val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                error("HTTP ${response.code}: ${body.take(120)}")
+    suspend fun publishResults(
+        scheduledUrl: String,
+        token: String,
+        testId: String,
+        published: Boolean = true
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(scheduledUrl.isNotBlank()) { "Scheduled Tests Web App URL is not configured." }
+            require(token.isNotBlank()) { "Scheduled Tests API token is not configured." }
+            val payload = JSONObject().apply {
+                put("action", "publish_results")
+                put("token", token.trim())
+                put("test_id", testId.trim())
+                put("published", published)
             }
-            return JSONObject(body)
+            val json = executePost(scheduledUrl, payload.toString())
+            if (!json.optBoolean("ok", false)) {
+                error(json.optString("error", "Failed to publish results"))
+            }
         }
     }
 

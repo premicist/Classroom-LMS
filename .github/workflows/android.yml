@@ -25,14 +25,16 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run Lint
-        run: ./gradlew lintDebug
+        run: ./gradlew lintPlayDebug lintDirectDebug
 
       - name: Upload Lint Report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: lint-reports
-          path: app/build/reports/lint-results-debug.html
+          path: |
+            app/build/reports/lint-results-playDebug.html
+            app/build/reports/lint-results-directDebug.html
 
   unit-test:
     name: Unit Tests
@@ -98,14 +100,16 @@ jobs:
           EOF
 
       - name: Run Unit Tests
-        run: ./gradlew :app:testDebugUnitTest
+        run: ./gradlew :app:testPlayDebugUnitTest :app:testDirectDebugUnitTest
 
       - name: Upload Test Results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-results
-          path: app/build/test-results/testDebugUnitTest/
+          path: |
+            app/build/test-results/testPlayDebugUnitTest/
+            app/build/test-results/testDirectDebugUnitTest/
 
   build-debug:
     name: Build Debug APK
@@ -125,13 +129,15 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug
+        run: ./gradlew assemblePlayDebug assembleDirectDebug
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            app/build/outputs/apk/play/debug/*.apk
+            app/build/outputs/apk/direct/debug/*.apk
 
   build-release:
     name: Build Release APK
@@ -184,11 +190,13 @@ jobs:
           }
           EOF
 
-      - name: Build Release APK
-        run: ./gradlew :app:assembleRelease --stacktrace
+      - name: Build Release APKs
+        run: ./gradlew :app:assemblePlayRelease :app:assembleDirectRelease --stacktrace
 
-      - name: Upload Release APK
+      - name: Upload Release APKs
         uses: actions/upload-artifact@v4
         with:
           name: release-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: |
+            app/build/outputs/apk/play/release/*.apk
+            app/build/outputs/apk/direct/release/*.apk

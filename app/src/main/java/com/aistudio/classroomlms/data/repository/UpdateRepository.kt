@@ -132,7 +132,13 @@ class UpdateRepository @Inject constructor() {
                 }
             }
 
-            if (!expectedSha256.isNullOrBlank() && !verifyFileSha256(tempFile, expectedSha256)) {
+            if (expectedSha256.isNullOrBlank()) {
+                tempFile.delete()
+                return@withContext Result.failure(
+                    SecurityException("Missing SHA-256 checksum for downloaded APK; refusing install")
+                )
+            }
+            if (!verifyFileSha256(tempFile, expectedSha256)) {
                 tempFile.delete()
                 return@withContext Result.failure(
                     SecurityException("Downloaded APK failed SHA-256 verification")

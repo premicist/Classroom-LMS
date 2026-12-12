@@ -6,7 +6,7 @@ import androidx.room.Room
 import com.aistudio.classroomlms.data.repository.DatabaseBackupData
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
-import net.sqlcipher.database.SupportFactory
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import java.io.File
 import java.io.OutputStream
 import javax.inject.Inject
@@ -96,7 +96,14 @@ class LegacyDatabaseMigrator @Inject constructor(
                 .addMigrations(
                     Migrations.MIGRATION_6_7,
                     Migrations.MIGRATION_7_8,
-                    Migrations.MIGRATION_8_9
+                    Migrations.MIGRATION_8_9,
+                    Migrations.MIGRATION_9_10,
+                    Migrations.MIGRATION_10_11,
+                    Migrations.MIGRATION_11_12,
+                    Migrations.MIGRATION_12_13,
+                    Migrations.MIGRATION_13_14,
+                    Migrations.MIGRATION_14_15,
+                    Migrations.MIGRATION_15_16
                 )
                 .allowMainThreadQueries()
                 .build()
@@ -119,8 +126,9 @@ class LegacyDatabaseMigrator @Inject constructor(
                 val examMarks = sourceDb.examDao().getAllExamMarksOnce()
 
                 // 3. Open or create encrypted SQLCipher database
+                System.loadLibrary("sqlcipher")
                 val passphrase = DatabaseSecurityHelper.getOrGeneratePassphrase(context)
-                val factory = SupportFactory(passphrase)
+                val factory = SupportOpenHelperFactory(passphrase)
                 val targetDb = Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
@@ -130,7 +138,14 @@ class LegacyDatabaseMigrator @Inject constructor(
                 .addMigrations(
                     Migrations.MIGRATION_6_7,
                     Migrations.MIGRATION_7_8,
-                    Migrations.MIGRATION_8_9
+                    Migrations.MIGRATION_8_9,
+                    Migrations.MIGRATION_9_10,
+                    Migrations.MIGRATION_10_11,
+                    Migrations.MIGRATION_11_12,
+                    Migrations.MIGRATION_12_13,
+                    Migrations.MIGRATION_13_14,
+                    Migrations.MIGRATION_14_15,
+                    Migrations.MIGRATION_15_16
                 )
                 .allowMainThreadQueries()
                 .build()
@@ -170,9 +185,9 @@ class LegacyDatabaseMigrator @Inject constructor(
                 legacyDb = null
                 encryptedDb = null
 
-                // 6. Mark migration complete and rename legacy database to backup
+                // 6. Mark migration complete and remove plaintext legacy database files
                 DatabaseSecurityHelper.setMigrationV1Completed(context, true)
-                renameLegacyDbToBackup(context)
+                deleteLegacyPlaintextDbFiles(context)
 
                 hasMigrationFailed = false
                 lastFailure = null
@@ -229,7 +244,14 @@ class LegacyDatabaseMigrator @Inject constructor(
                 .addMigrations(
                     Migrations.MIGRATION_6_7,
                     Migrations.MIGRATION_7_8,
-                    Migrations.MIGRATION_8_9
+                    Migrations.MIGRATION_8_9,
+                    Migrations.MIGRATION_9_10,
+                    Migrations.MIGRATION_10_11,
+                    Migrations.MIGRATION_11_12,
+                    Migrations.MIGRATION_12_13,
+                    Migrations.MIGRATION_13_14,
+                    Migrations.MIGRATION_14_15,
+                    Migrations.MIGRATION_15_16
                 )
                 .allowMainThreadQueries()
                 .build()
@@ -269,19 +291,21 @@ class LegacyDatabaseMigrator @Inject constructor(
         }
     }
 
-    private fun renameLegacyDbToBackup(ctx: Context) {
+    private fun deleteLegacyPlaintextDbFiles(ctx: Context) {
         val dbFile = ctx.getDatabasePath(DatabaseMigrationEvaluator.LEGACY_DB_NAME)
-        if (dbFile.exists()) {
-            val bakFile = ctx.getDatabasePath(DatabaseMigrationEvaluator.LEGACY_BACKUP_DB_NAME)
-            if (bakFile.exists()) bakFile.delete()
-            dbFile.renameTo(bakFile)
-        }
-        listOf("-wal", "-shm", "-journal").forEach { suffix ->
-            val extra = File(dbFile.parentFile, "${DatabaseMigrationEvaluator.LEGACY_DB_NAME}$suffix")
-            if (extra.exists()) {
-                val bakExtra = File(dbFile.parentFile, "${DatabaseMigrationEvaluator.LEGACY_BACKUP_DB_NAME}$suffix")
-                if (bakExtra.exists()) bakExtra.delete()
-                extra.renameTo(bakExtra)
+        val targets = listOf(
+            dbFile,
+            File(dbFile.parentFile, "${DatabaseMigrationEvaluator.LEGACY_DB_NAME}-wal"),
+            File(dbFile.parentFile, "${DatabaseMigrationEvaluator.LEGACY_DB_NAME}-shm"),
+            File(dbFile.parentFile, "${DatabaseMigrationEvaluator.LEGACY_DB_NAME}-journal"),
+            ctx.getDatabasePath(DatabaseMigrationEvaluator.LEGACY_BACKUP_DB_NAME),
+            File(dbFile.parentFile, "${DatabaseMigrationEvaluator.LEGACY_BACKUP_DB_NAME}-wal"),
+            File(dbFile.parentFile, "${DatabaseMigrationEvaluator.LEGACY_BACKUP_DB_NAME}-shm"),
+            File(dbFile.parentFile, "${DatabaseMigrationEvaluator.LEGACY_BACKUP_DB_NAME}-journal")
+        )
+        targets.forEach { file ->
+            if (file.exists()) {
+                runCatching { file.delete() }
             }
         }
     }

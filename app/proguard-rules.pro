@@ -20,13 +20,12 @@
 -keep class * extends androidx.room.RoomDatabase
 
 # SQLCipher
--keep class net.sqlcipher.** { *; }
--dontwarn net.sqlcipher.**
+-keep class net.zetetic.database.** { *; }
+-dontwarn net.zetetic.database.**
 -keep @androidx.room.Entity class *
 -dontwarn androidx.room.paging.**
 
 # Moshi
--keep class com.squareup.moshi.** { *; }
 -keep @com.squareup.moshi.JsonClass class * { *; }
 -keepclassmembers class * {
     @com.squareup.moshi.Json <fields>;
@@ -48,15 +47,12 @@
     @retrofit2.http.* <methods>;
 }
 
-# Firebase
--keep class com.google.firebase.** { *; }
+# Firebase & Play Services (rely on AAR consumer ProGuard rules)
 -dontwarn com.google.firebase.**
--keep class com.google.android.gms.** { *; }
+-dontwarn com.google.android.gms.**
 
 # App domain entities (Room + Moshi / backup JSON)
 -keep class com.aistudio.classroomlms.data.entity.** { *; }
--keep class com.aistudio.classroomlms.data.dao.** { *; }
--keep class com.aistudio.classroomlms.data.database.** { *; }
 
 # Enums used in DB converters
 -keepclassmembers enum com.aistudio.classroomlms.data.entity.** {

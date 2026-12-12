@@ -2,6 +2,7 @@ package com.aistudio.classroomlms.util
 
 import android.content.Context
 import android.net.Uri
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -47,6 +48,7 @@ object StudentPhotoStorage {
 
                 destFile.canonicalPath
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 null
             }
         }
@@ -64,6 +66,7 @@ object StudentPhotoStorage {
                     file.delete()
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 // Best-effort cleanup; ignore failures.
             }
         }

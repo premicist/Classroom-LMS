@@ -194,7 +194,7 @@ object PdfReportExporter {
             context.startActivity(Intent.createChooser(shareIntent, "Share Student Portfolio"))
 
         } catch (e: Exception) {
-            e.printStackTrace()
+            SafeLogger.e("PdfReportExporter", "PDF export error", e)
             Toast.makeText(context, "Failed to export PDF", Toast.LENGTH_SHORT).show()
         }
     }
@@ -226,7 +226,7 @@ object PdfReportExporter {
                 Intent.createChooser(shareIntent, "Share PDF report")
             )
         } catch (e: Exception) {
-            e.printStackTrace()
+            SafeLogger.e("PdfReportExporter", "PDF export error", e)
             Toast.makeText(context, "Could not create PDF: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
@@ -367,7 +367,7 @@ object PdfReportExporter {
                 Intent.createChooser(shareIntent, "Share Incident Report Slip")
             )
         } catch (e: Exception) {
-            e.printStackTrace()
+            SafeLogger.e("PdfReportExporter", "PDF export error", e)
             Toast.makeText(context, "Failed to export incident slip: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }
@@ -826,7 +826,7 @@ object PdfReportExporter {
                 )
 
             } catch (e: Exception) {
-                e.printStackTrace()
+                SafeLogger.e("PdfReportExporter", "PDF export error", e)
                 Toast.makeText(context, "Failed to export roll sheet: ${e.message}", Toast.LENGTH_LONG).show()
             }
         }
@@ -1061,7 +1061,7 @@ object PdfReportExporter {
                 }
                 context.startActivity(Intent.createChooser(shareIntent, "Share Lesson Plan PDF"))
             } catch (e: Exception) {
-                e.printStackTrace()
+                SafeLogger.e("PdfReportExporter", "PDF export error", e)
                 Toast.makeText(context, "Failed to export lesson plan PDF: ${e.message}", Toast.LENGTH_LONG).show()
             }
         }

@@ -42,7 +42,7 @@ import com.aistudio.classroomlms.data.entity.StudentEntity
 import com.aistudio.classroomlms.data.entity.StudentFaceEmbeddingEntity
 import com.aistudio.classroomlms.data.entity.SubmissionEntity
 import com.aistudio.classroomlms.data.entity.WebSubmissionEntity
-import net.sqlcipher.database.SupportFactory
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
 @Database(
     entities = [
@@ -67,7 +67,7 @@ import net.sqlcipher.database.SupportFactory
         WebSubmissionEntity::class,
         StudentFaceEmbeddingEntity::class
     ],
-    version = 15,
+    version = 16,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -103,8 +103,9 @@ abstract class AppDatabase : RoomDatabase() {
                         migrator.performMigration()
                     }
 
+                    System.loadLibrary("sqlcipher")
                     val passphrase = DatabaseSecurityHelper.getOrGeneratePassphrase(context)
-                    val factory = SupportFactory(passphrase)
+                    val factory = SupportOpenHelperFactory(passphrase)
                     
                     val builder = Room.databaseBuilder(
                         context.applicationContext,
@@ -120,7 +121,8 @@ abstract class AppDatabase : RoomDatabase() {
                         Migrations.MIGRATION_11_12,
                         Migrations.MIGRATION_12_13,
                         Migrations.MIGRATION_13_14,
-                        Migrations.MIGRATION_14_15
+                        Migrations.MIGRATION_14_15,
+                        Migrations.MIGRATION_15_16
                     )
 
                     if (BuildConfig.DEBUG) {

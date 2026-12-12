@@ -251,6 +251,19 @@ fun LmsMainScreen(
     val analyticsUiState by analyticsViewModel.uiState.collectAsStateWithLifecycle()
     val attendanceUiState by attendanceViewModel.uiState.collectAsStateWithLifecycle()
 
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    var academicInitialSubTab by rememberSaveable { mutableIntStateOf(0) }
+    var showLandingScreen by rememberSaveable { mutableStateOf(true) }
+    var showSchoolSelector by rememberSaveable { mutableStateOf(true) }
+    var isSchoolManagementOpen by rememberSaveable { mutableStateOf(false) }
+    var isActivityHubOpen by rememberSaveable { mutableStateOf(false) }
+    var isAcademicCalendarOpen by rememberSaveable { mutableStateOf(false) }
+
+    // Silently check for app updates once per process lifecycle
+    LaunchedEffect(Unit) {
+        settingsViewModel.checkForUpdates(isManual = false)
+    }
+
     if (isSessionLocked) {
         LaunchedEffect(isSessionLocked) {
             if (isSessionLocked) {
@@ -274,11 +287,6 @@ fun LmsMainScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     var studentToDelete by remember { mutableStateOf<StudentEntity?>(null) }
-
-    // Silently check for app updates on startup
-    LaunchedEffect(Unit) {
-        settingsViewModel.checkForUpdates(isManual = false)
-    }
 
     // Display messages via Snackbar across all active ViewModels
     val pendingNotification = listOfNotNull(
@@ -325,15 +333,8 @@ fun LmsMainScreen(
         }
     }
 
-    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val authManager = syncViewModel.authManager
-    var academicInitialSubTab by rememberSaveable { mutableIntStateOf(0) }
-    var showLandingScreen by rememberSaveable { mutableStateOf(true) }
-    var showSchoolSelector by rememberSaveable { mutableStateOf(true) }
-    var isSchoolManagementOpen by rememberSaveable { mutableStateOf(false) }
-    var isActivityHubOpen by rememberSaveable { mutableStateOf(false) }
-    var isAcademicCalendarOpen by rememberSaveable { mutableStateOf(false) }
 
     // Return to Launch Landing Screen when pressing Back from inside a class workspace
     BackHandler(enabled = !showLandingScreen && !isAcademicCalendarOpen && !isSchoolManagementOpen && !isActivityHubOpen) {

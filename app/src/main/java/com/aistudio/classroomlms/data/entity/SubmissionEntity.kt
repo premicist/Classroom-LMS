@@ -38,6 +38,7 @@ enum class SubmissionStatus(val displayName: String) {
     indices = [
         Index(value = ["assignmentId"]),
         Index(value = ["studentId"]),
+        Index(value = ["classroomId"]),
         Index(value = ["assignmentId", "studentId"], unique = true)
     ]
 )

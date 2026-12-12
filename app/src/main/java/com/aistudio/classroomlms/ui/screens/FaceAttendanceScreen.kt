@@ -100,6 +100,13 @@ fun FaceAttendanceScreen(
     val haptics = LocalHapticFeedback.current
     val uiState by faceViewModel.uiState.collectAsStateWithLifecycle()
 
+    val consentPrefs = remember(context) {
+        context.getSharedPreferences("biometric_disclosure_prefs", android.content.Context.MODE_PRIVATE)
+    }
+    var biometricDisclosureAccepted by remember {
+        mutableStateOf(consentPrefs.getBoolean("accepted_v1", false))
+    }
+
     var hasCameraPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
@@ -115,13 +122,57 @@ fun FaceAttendanceScreen(
         hasCameraPermission = granted
     }
 
-    LaunchedEffect(classroomId, selectedDate) {
-        faceViewModel.startSession(classroomId, selectedDate)
+    LaunchedEffect(classroomId, selectedDate, biometricDisclosureAccepted) {
+        if (biometricDisclosureAccepted) {
+            faceViewModel.startSession(classroomId, selectedDate)
+        }
     }
 
-    LaunchedEffect(Unit) {
-        if (!hasCameraPermission) {
+    LaunchedEffect(biometricDisclosureAccepted) {
+        if (biometricDisclosureAccepted && !hasCameraPermission) {
             permissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    if (!biometricDisclosureAccepted) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = onBack,
+            title = { Text("On-Device Facial Recognition Notice") },
+            text = {
+                Text(
+                    "Face Attendance processes camera frames strictly on this device to match enrolled student portraits for attendance. " +
+                        "Biometric templates are stored inside your encrypted local database, never uploaded to any server, and never included in JSON backups. " +
+                        "You can delete all face templates anytime in Settings → Security & Student Data Privacy.\n\n" +
+                        "By continuing, you confirm you have appropriate school/guardian permission to use facial recognition."
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    consentPrefs.edit().putBoolean("accepted_v1", true).apply()
+                    biometricDisclosureAccepted = true
+                }) {
+                    Text("I Understand & Continue")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onBack) {
+                    Text("Cancel")
+                }
+            }
+        )
+        return
+    }
+
+    // Reuse a single ToneGenerator for the lifetime of this screen
+    val toneGenerator = remember {
+        runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 45) }.getOrNull()
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            try {
+                toneGenerator?.release()
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -130,10 +181,7 @@ fun FaceAttendanceScreen(
         if (uiState.autoMarkEventCounter > 0) {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             try {
-                ToneGenerator(AudioManager.STREAM_NOTIFICATION, 45).apply {
-                    startTone(ToneGenerator.TONE_PROP_ACK, 120)
-                    release()
-                }
+                toneGenerator?.startTone(ToneGenerator.TONE_PROP_ACK, 120)
             } catch (_: Exception) {
                 // Ignore if audio is unavailable
             }
@@ -222,7 +270,9 @@ fun FaceAttendanceScreen(
                 cameraProviderFuture.addListener(listener, ContextCompat.getMainExecutor(context))
                 onDispose {
                     try {
-                        cameraProviderFuture.get().unbindAll()
+                        if (cameraProviderFuture.isDone) {
+                            cameraProviderFuture.get().unbindAll()
+                        }
                     } catch (_: Exception) {
                     }
                 }

@@ -1,7 +1,15 @@
 package com.aistudio.classroomlms.data.database
 
 import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -51,13 +59,16 @@ open class PreferencesManager @Inject constructor(@ApplicationContext private va
         val TERM_WEIGHT_ENABLED = booleanPreferencesKey("term_weight_enabled")
         val WEB_PRACTICE_URL = stringPreferencesKey("web_practice_script_url")
         val WEB_SCHEDULED_URL = stringPreferencesKey("web_scheduled_script_url")
-        val WEB_TEACHER_PIN = stringPreferencesKey("web_teacher_pin")
+        val WEB_PRACTICE_TOKEN = stringPreferencesKey("web_practice_token_enc")
+        val WEB_SCHEDULED_TOKEN = stringPreferencesKey("web_scheduled_token_enc")
 
-        const val DEFAULT_PRACTICE_URL =
-            "https://script.google.com/macros/s/AKfycbxIlDtB6Y73t1Akqx_ZaA3r69Ci_3XUnBwmbOQyTFbO2Akn5i4J8O0vEGM0rW44Atp1_A/exec"
-        const val DEFAULT_SCHEDULED_URL =
-            "https://script.google.com/macros/s/AKfycbxkmxsxOuw6j1OBP1y-EVWRYE2d5h398bk4svu-_QnCrKkNetnRysrYsHnoK50dn6ix6w/exec"
-        const val DEFAULT_TEACHER_PIN = "econ2026"
+        private const val TOKEN_KEY_ALIAS = "classroom_lms_web_tokens"
+        private const val AES_GCM_TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val GCM_TAG_BITS = 128
+        private const val GCM_IV_BYTES = 12
+
+        const val DEFAULT_PRACTICE_URL = ""
+        const val DEFAULT_SCHEDULED_URL = ""
     }
 
     open val activeClassroomIdFlow: Flow<Long?> = context.dataStore.data
@@ -159,16 +170,70 @@ open class PreferencesManager @Inject constructor(@ApplicationContext private va
     open val webScheduledUrlFlow: Flow<String> = context.dataStore.data
         .map { it[WEB_SCHEDULED_URL] ?: DEFAULT_SCHEDULED_URL }
 
-    open val webTeacherPinFlow: Flow<String> = context.dataStore.data
-        .map { it[WEB_TEACHER_PIN] ?: DEFAULT_TEACHER_PIN }
+    open val webPracticeTokenFlow: Flow<String> = context.dataStore.data
+        .map { decryptToken(it[WEB_PRACTICE_TOKEN].orEmpty()) }
 
-    @Suppress("DEPRECATION")
-    open suspend fun saveWebSyncConfig(practiceUrl: String, scheduledUrl: String, teacherPin: String) {
+    open val webScheduledTokenFlow: Flow<String> = context.dataStore.data
+        .map { decryptToken(it[WEB_SCHEDULED_TOKEN].orEmpty()) }
+
+    open suspend fun saveWebSyncConfig(
+        practiceUrl: String,
+        scheduledUrl: String,
+        practiceToken: String,
+        scheduledToken: String
+    ) {
+        val cleanPracticeToken = practiceToken.trim()
+        val cleanScheduledToken = scheduledToken.trim()
         context.dataStore.edit { preferences ->
             preferences[WEB_PRACTICE_URL] = practiceUrl.trim()
             preferences[WEB_SCHEDULED_URL] = scheduledUrl.trim()
-            preferences[WEB_TEACHER_PIN] = teacherPin.trim()
+            preferences[WEB_PRACTICE_TOKEN] = encryptToken(cleanPracticeToken)
+            preferences[WEB_SCHEDULED_TOKEN] = encryptToken(cleanScheduledToken)
         }
+    }
+
+    private fun getOrCreateTokenKey(): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = keyStore.getKey(TOKEN_KEY_ALIAS, null) as? SecretKey
+        if (existing != null) return existing
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        val spec = KeyGenParameterSpec.Builder(
+            TOKEN_KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        generator.init(spec)
+        return generator.generateKey()
+    }
+
+    private fun encryptToken(plainText: String): String {
+        if (plainText.isEmpty()) return ""
+        return runCatching {
+            val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateTokenKey())
+            val iv = cipher.iv
+            val cipherText = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
+            val combined = ByteArray(iv.size + cipherText.size)
+            System.arraycopy(iv, 0, combined, 0, iv.size)
+            System.arraycopy(cipherText, 0, combined, iv.size, cipherText.size)
+            Base64.encodeToString(combined, Base64.NO_WRAP)
+        }.getOrDefault("")
+    }
+
+    private fun decryptToken(encoded: String): String {
+        if (encoded.isEmpty()) return ""
+        return runCatching {
+            val combined = Base64.decode(encoded, Base64.NO_WRAP)
+            if (combined.size <= GCM_IV_BYTES) return ""
+            val iv = combined.copyOfRange(0, GCM_IV_BYTES)
+            val cipherText = combined.copyOfRange(GCM_IV_BYTES, combined.size)
+            val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateTokenKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+            String(cipher.doFinal(cipherText), Charsets.UTF_8)
+        }.getOrDefault("")
     }
 
     open fun classroomWebMappingFlow(classroomId: Long): Flow<Pair<String, String>> =

@@ -16,6 +16,7 @@ import com.aistudio.classroomlms.domain.merit.StudentExamAggregate
 import com.aistudio.classroomlms.util.ParentCommunicationHelper
 import com.aistudio.classroomlms.util.PdfReportExporter
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -151,6 +152,7 @@ class ExamViewModel @Inject constructor(
                     examDao.updateExam(exam)
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 showToast("Failed to save exam")
             }
         }
@@ -165,6 +167,7 @@ class ExamViewModel @Inject constructor(
                     examDao.updateMark(mark)
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 showToast("Failed to save mark")
             }
         }
@@ -176,6 +179,7 @@ class ExamViewModel @Inject constructor(
                 examDao.deleteExam(exam)
                 showToast("Exam deleted")
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 showToast("Failed to delete exam")
             }
         }

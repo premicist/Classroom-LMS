@@ -11,6 +11,7 @@ import com.google.mlkit.vision.face.Face
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -85,6 +86,7 @@ class FaceEmbeddingEngine @Inject constructor(
                 if (crop !== bitmap) crop.recycle()
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             SafeLogger.e(tag, "Failed to embed portrait", e)
             null
         } finally {
@@ -96,6 +98,7 @@ class FaceEmbeddingEngine @Inject constructor(
         val faces = try {
             detectFaces(bitmap)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             SafeLogger.e(tag, "Face detection failed", e)
             return@withContext emptyList()
         }
@@ -158,6 +161,7 @@ class FaceEmbeddingEngine @Inject constructor(
             }
             FaceEmbeddingMath.l2Normalize(output[0])
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             SafeLogger.e(tag, "TFLite inference failed", e)
             null
         } finally {
@@ -197,10 +201,25 @@ class FaceEmbeddingEngine @Inject constructor(
         }
     }
 
+    fun release() {
+        synchronized(interpreterLock) {
+            try {
+                interpreter?.close()
+            } catch (_: Exception) {
+            }
+            interpreter = null
+        }
+        try {
+            detector.close()
+        } catch (_: Exception) {
+        }
+    }
+
     private fun loadModelFile(assetName: String): MappedByteBuffer {
-        val fd = context.assets.openFd(assetName)
-        return FileInputStream(fd.fileDescriptor).use { input ->
-            input.channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength)
+        return context.assets.openFd(assetName).use { fd ->
+            FileInputStream(fd.fileDescriptor).use { input ->
+                input.channel.map(FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength)
+            }
         }
     }
 

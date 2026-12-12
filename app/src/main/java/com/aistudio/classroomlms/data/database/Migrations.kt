@@ -245,4 +245,13 @@ object Migrations {
             )
         }
     }
+
+    val MIGRATION_15_16 = object : Migration(15, 16) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_submissions_classroomId` ON `submissions` (`classroomId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_classrooms_schoolId` ON `classrooms` (`schoolId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_web_submissions_sourceType` ON `web_submissions` (`sourceType`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_web_submissions_submittedAt` ON `web_submissions` (`submittedAt`)")
+        }
+    }
 }

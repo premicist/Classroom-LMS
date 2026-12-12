@@ -1,6 +1,7 @@
 package com.aistudio.classroomlms.data.entity
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
@@ -9,7 +10,13 @@ import androidx.room.PrimaryKey
  * Distinct from [HomeworkRecordEntity] (daily topic completion) and [SubmissionEntity]
  * (per-assignment numeric grading).
  */
-@Entity(tableName = "web_submissions")
+@Entity(
+    tableName = "web_submissions",
+    indices = [
+        Index(value = ["sourceType"]),
+        Index(value = ["submittedAt"])
+    ]
+)
 data class WebSubmissionEntity(
     @PrimaryKey
     val id: String,

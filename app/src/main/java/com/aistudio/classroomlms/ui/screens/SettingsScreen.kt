@@ -1,5 +1,6 @@
 package com.aistudio.classroomlms.ui.screens
 
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -406,6 +407,70 @@ fun SettingsScreen(
                         Switch(
                             checked = isBiometricLockEnabled,
                             onCheckedChange = { isBiometricLockEnabled = it }
+                        )
+                    }
+
+                    HorizontalDivider()
+
+                    var showDeleteBiometricsDialog by remember { mutableStateOf(false) }
+                    Text(
+                        text = "On-Device Facial Recognition",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Face templates are computed and stored locally in the encrypted database on this device only. They are never uploaded or included in JSON backups.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showDeleteBiometricsDialog = true },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            )
+                        ) {
+                            Text("Delete Face Data", fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://prempokhrel.com.np/privacy-policy"))
+                                runCatching { context.startActivity(intent) }
+                                    .onFailure { viewModel.showToast("Could not open Privacy Policy link") }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Privacy Policy", fontSize = 12.sp)
+                        }
+                    }
+
+                    if (showDeleteBiometricsDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showDeleteBiometricsDialog = false },
+                            title = { Text("Delete all face data?") },
+                            text = {
+                                Text("This permanently deletes all saved student facial recognition templates from this device. Student photos and attendance records are not affected.")
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        showDeleteBiometricsDialog = false
+                                        viewModel.deleteAllFaceEmbeddings()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                                ) {
+                                    Text("Delete All")
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showDeleteBiometricsDialog = false }) {
+                                    Text("Cancel")
+                                }
+                            }
                         )
                     }
                 }

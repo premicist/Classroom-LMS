@@ -43,10 +43,12 @@ data class WebReviewUiState(
     val selectedSubmission: WebSubmissionEntity? = null,
     val practiceUrl: String = PreferencesManager.DEFAULT_PRACTICE_URL,
     val scheduledUrl: String = PreferencesManager.DEFAULT_SCHEDULED_URL,
-    val teacherPin: String = PreferencesManager.DEFAULT_TEACHER_PIN,
+    val practiceToken: String = "",
+    val scheduledToken: String = "",
     val isSyncing: Boolean = false,
     val isPushingRoster: Boolean = false,
     val isSavingGrade: Boolean = false,
+    val isPublishingResults: Boolean = false,
     val statusMessage: String? = null,
     val errorMessage: String? = null
 )
@@ -82,13 +84,18 @@ class WebReviewViewModel @Inject constructor(
                 }
             }
 
+            val tokensFlow = combine(
+                preferencesManager.webPracticeTokenFlow,
+                preferencesManager.webScheduledTokenFlow
+            ) { pToken, sToken -> pToken to sToken }
+
             combine(
                 webSubmissionDao.getAllSubmissions(),
                 classroomDataFlow,
                 preferencesManager.webPracticeUrlFlow,
                 preferencesManager.webScheduledUrlFlow,
-                preferencesManager.webTeacherPinFlow
-            ) { submissions, (classroom, exams, students, mapping), practiceUrl, scheduledUrl, pin ->
+                tokensFlow
+            ) { submissions, (classroom, exams, students, mapping), practiceUrl, scheduledUrl, (practiceToken, scheduledToken) ->
                 WebReviewUiState(
                     submissions = submissions,
                     sourceFilter = _uiState.value.sourceFilter,
@@ -103,10 +110,12 @@ class WebReviewViewModel @Inject constructor(
                     },
                     practiceUrl = practiceUrl,
                     scheduledUrl = scheduledUrl,
-                    teacherPin = pin,
+                    practiceToken = practiceToken,
+                    scheduledToken = scheduledToken,
                     isSyncing = _uiState.value.isSyncing,
                     isPushingRoster = _uiState.value.isPushingRoster,
                     isSavingGrade = _uiState.value.isSavingGrade,
+                    isPublishingResults = _uiState.value.isPublishingResults,
                     statusMessage = _uiState.value.statusMessage,
                     errorMessage = _uiState.value.errorMessage
                 )
@@ -136,9 +145,14 @@ class WebReviewViewModel @Inject constructor(
         _uiState.update { it.copy(statusMessage = null, errorMessage = null) }
     }
 
-    fun saveWebConfig(practiceUrl: String, scheduledUrl: String, pin: String) {
+    fun saveWebConfig(
+        practiceUrl: String,
+        scheduledUrl: String,
+        practiceToken: String,
+        scheduledToken: String
+    ) {
         viewModelScope.launch {
-            preferencesManager.saveWebSyncConfig(practiceUrl, scheduledUrl, pin)
+            preferencesManager.saveWebSyncConfig(practiceUrl, scheduledUrl, practiceToken, scheduledToken)
             _uiState.update { it.copy(statusMessage = "Web sync settings saved.", errorMessage = null) }
         }
     }
@@ -161,8 +175,8 @@ class WebReviewViewModel @Inject constructor(
         if (state.isSyncing) return
         viewModelScope.launch {
             _uiState.update { it.copy(isSyncing = true, statusMessage = null, errorMessage = null) }
-            val practiceRes = webSyncRepository.fetchPracticeSubmissions(state.practiceUrl, state.teacherPin)
-            val scheduledRes = webSyncRepository.fetchScheduledSubmissions(state.scheduledUrl, state.teacherPin)
+            val practiceRes = webSyncRepository.fetchPracticeSubmissions(state.practiceUrl, state.practiceToken)
+            val scheduledRes = webSyncRepository.fetchScheduledSubmissions(state.scheduledUrl, state.scheduledToken)
 
             val pCount = practiceRes.getOrNull()
             val sCount = scheduledRes.getOrNull()
@@ -198,7 +212,7 @@ class WebReviewViewModel @Inject constructor(
             _uiState.update { it.copy(isPushingRoster = true, statusMessage = null, errorMessage = null) }
             val result = webSyncRepository.syncRosterToWeb(
                 scheduledUrl = state.scheduledUrl,
-                pin = state.teacherPin,
+                token = state.scheduledToken,
                 studentClass = studentClass,
                 section = section,
                 students = students
@@ -231,12 +245,13 @@ class WebReviewViewModel @Inject constructor(
         val state = _uiState.value
         if (state.isSavingGrade) return
         val scriptUrl = if (submission.sourceType == "PRACTICE") state.practiceUrl else state.scheduledUrl
+        val token = if (submission.sourceType == "PRACTICE") state.practiceToken else state.scheduledToken
 
         viewModelScope.launch {
             _uiState.update { it.copy(isSavingGrade = true, statusMessage = null, errorMessage = null) }
             val sheetRes = webSyncRepository.saveGradeToSheet(
                 scriptUrl = scriptUrl,
-                pin = state.teacherPin,
+                token = token,
                 submission = submission,
                 grade = grade,
                 remarks = remarks
@@ -281,6 +296,39 @@ class WebReviewViewModel @Inject constructor(
             }.onFailure { err ->
                 _uiState.update {
                     it.copy(isSavingGrade = false, errorMessage = err.message ?: "Failed to save grade")
+                }
+            }
+        }
+    }
+
+    fun publishTestResults(testId: String, published: Boolean = true) {
+        val state = _uiState.value
+        if (state.isPublishingResults) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isPublishingResults = true, statusMessage = null, errorMessage = null) }
+            val res = webSyncRepository.publishResults(
+                scheduledUrl = state.scheduledUrl,
+                token = state.scheduledToken,
+                testId = testId,
+                published = published
+            )
+            res.onSuccess {
+                _uiState.update {
+                    it.copy(
+                        isPublishingResults = false,
+                        statusMessage = if (published) {
+                            "Published Top-10 results for $testId to the website!"
+                        } else {
+                            "Unpublished results for $testId."
+                        }
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isPublishingResults = false,
+                        errorMessage = err.message ?: "Failed to publish results"
+                    )
                 }
             }
         }

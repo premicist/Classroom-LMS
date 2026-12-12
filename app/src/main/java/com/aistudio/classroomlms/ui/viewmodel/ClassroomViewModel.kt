@@ -29,6 +29,7 @@ import com.aistudio.classroomlms.util.ClassroomAnalyticsEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -303,6 +304,7 @@ class ClassroomViewModel @Inject constructor(
                 scheduleRepository.saveBatchScheduleEntries(entriesToInsert)
                 showToast("Schedule saved")
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 showToast("Failed to save schedule: ${e.message ?: "Unknown error"}")
             }
         }

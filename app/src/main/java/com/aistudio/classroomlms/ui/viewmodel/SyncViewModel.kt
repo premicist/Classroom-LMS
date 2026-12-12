@@ -11,6 +11,7 @@ import com.aistudio.classroomlms.data.repository.SyncRepository
 import com.aistudio.classroomlms.util.SpreadsheetUtils
 import com.aistudio.classroomlms.util.SafeLogger
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -149,6 +150,7 @@ class SyncViewModel @Inject constructor(
                 }
                 showToast(result)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 SafeLogger.e(
                     "SyncViewModel",
                     if (isUpload) "Google Sheets upload failed" else "Google Sheets download failed",

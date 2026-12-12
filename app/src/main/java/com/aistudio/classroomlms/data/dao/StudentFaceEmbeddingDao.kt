@@ -36,4 +36,7 @@ interface StudentFaceEmbeddingDao {
 
     @Query("DELETE FROM student_face_embeddings WHERE studentId = :studentId")
     suspend fun deleteForStudent(studentId: Long)
+
+    @Query("DELETE FROM student_face_embeddings")
+    suspend fun deleteAll()
 }

@@ -20,12 +20,14 @@ import com.aistudio.classroomlms.domain.face.FaceMatchResult
 import com.aistudio.classroomlms.domain.face.FaceMatcher
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
@@ -85,10 +87,11 @@ class FaceAttendanceViewModel @Inject constructor(
 
     private var activeClassroomId: Long? = null
     private var activeDate: String = ""
-    private var currentStudents: List<StudentEntity> = emptyList()
-    private var currentCandidates: List<FaceCandidate> = emptyList()
-    private var currentAttendanceByStudent: Map<Long, AttendanceRecordEntity> = emptyMap()
-    private val justMarkedUntilMs = mutableMapOf<Long, Long>()
+    private var sessionJob: Job? = null
+    @Volatile private var currentStudents: List<StudentEntity> = emptyList()
+    @Volatile private var currentCandidates: List<FaceCandidate> = emptyList()
+    @Volatile private var currentAttendanceByStudent: Map<Long, AttendanceRecordEntity> = emptyMap()
+    private val justMarkedUntilMs = ConcurrentHashMap<Long, Long>()
 
     fun startSession(classroomId: Long, date: String) {
         if (activeClassroomId == classroomId && activeDate == date) return
@@ -100,7 +103,8 @@ class FaceAttendanceViewModel @Inject constructor(
         val modelOk = embeddingEngine.isModelAvailable()
         _uiState.update { it.copy(isModelAvailable = modelOk, overlayFaces = emptyList(), lastAutoMark = null) }
 
-        viewModelScope.launch {
+        sessionJob?.cancel()
+        sessionJob = viewModelScope.launch {
             combine(
                 studentDao.getStudentsByClassroom(classroomId),
                 embeddingDao.getEmbeddingsForClassroom(classroomId),

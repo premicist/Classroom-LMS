@@ -2,9 +2,13 @@ package com.aistudio.classroomlms.data.entity
 
 import androidx.room.Entity
 import androidx.room.ColumnInfo
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "classrooms")
+@Entity(
+    tableName = "classrooms",
+    indices = [Index(value = ["schoolId"])]
+)
 data class ClassroomEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,

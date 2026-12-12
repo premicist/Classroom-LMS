@@ -16,6 +16,7 @@ import com.aistudio.classroomlms.data.entity.StudentEntity
 import com.aistudio.classroomlms.data.entity.SubmissionEntity
 import com.aistudio.classroomlms.data.entity.SubmissionStatus
 import com.aistudio.classroomlms.data.dao.*
+import com.aistudio.classroomlms.util.StudentPhotoStorage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
 import javax.inject.Inject
@@ -39,7 +40,11 @@ open class ClassroomRepository(private val database: AppDatabase?) {
     fun getClassroomById(id: Long): Flow<ClassroomEntity?> = classroomDao.getClassroomById(id)
     suspend fun insertClassroom(classroom: ClassroomEntity): Long = classroomDao.insertClassroom(classroom)
     suspend fun updateClassroom(classroom: ClassroomEntity) = classroomDao.updateClassroom(classroom)
-    suspend fun deleteClassroom(id: Long) = classroomDao.deleteClassroomById(id)
+    suspend fun deleteClassroom(id: Long) {
+        val photos = studentDao.getStudentsByClassroomOnce(id).mapNotNull { it.photoPath }
+        classroomDao.deleteClassroomById(id)
+        photos.forEach { StudentPhotoStorage.deletePhoto(it) }
+    }
 
     // Students
     fun getStudents(classroomId: Long): Flow<List<StudentEntity>> = studentDao.getStudentsByClassroom(classroomId)
@@ -107,7 +112,11 @@ open class ClassroomRepository(private val database: AppDatabase?) {
         }
     }
     suspend fun updateStudent(student: StudentEntity) = studentDao.updateStudent(student)
-    suspend fun deleteStudent(id: Long) = studentDao.deleteStudentById(id)
+    suspend fun deleteStudent(id: Long) {
+        val photoPath = studentDao.getStudentById(id).firstOrNull()?.photoPath
+        studentDao.deleteStudentById(id)
+        StudentPhotoStorage.deletePhoto(photoPath)
+    }
 
     // Assignments
     fun getAssignments(classroomId: Long): Flow<List<AssignmentEntity>> = assignmentDao.getAssignmentsByClassroom(classroomId)

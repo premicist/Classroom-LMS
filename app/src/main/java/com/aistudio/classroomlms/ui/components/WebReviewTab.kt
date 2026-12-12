@@ -43,7 +43,7 @@ import org.json.JSONObject
 private data class ParsedWebAnswer(
     val key: String,
     val text: String,
-    val fileUrl: String?
+    val fileUrls: List<String>
 )
 
 @Composable
@@ -154,11 +154,12 @@ fun WebReviewTab(
         WebSyncSettingsDialog(
             initialPracticeUrl = state.practiceUrl,
             initialScheduledUrl = state.scheduledUrl,
-            initialPin = state.teacherPin,
+            initialPracticeToken = state.practiceToken,
+            initialScheduledToken = state.scheduledToken,
             onDismiss = { showConfigDialog = false },
-            onSave = { pUrl, sUrl, pin ->
+            onSave = { pUrl, sUrl, pToken, sToken ->
                 showConfigDialog = false
-                webViewModel.saveWebConfig(pUrl, sUrl, pin)
+                webViewModel.saveWebConfig(pUrl, sUrl, pToken, sToken)
             }
         )
     }
@@ -320,6 +321,46 @@ fun WebReviewTab(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 16.dp)
             ) {
+                // Show "Publish Top-10 Results" banner for each Scheduled Test in this class
+                val scheduledByTest = filteredSubmissions
+                    .filter { it.sourceType == "SCHEDULED" }
+                    .groupBy { it.setOrTestId }
+                scheduledByTest.forEach { (testId, list) ->
+                    val gradedCount = list.count { it.teacherGrade.isNotBlank() }
+                    item(key = "publish-$testId") {
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(testId, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        "$gradedCount / ${list.size} checked",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                                    )
+                                }
+                                Button(
+                                    onClick = { webViewModel.publishTestResults(testId, true) },
+                                    enabled = !state.isPublishingResults && gradedCount > 0,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        if (state.isPublishingResults) "Publishing…" else "Publish Results",
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 items(filteredSubmissions, key = { it.id }) { item ->
                     WebSubmissionCard(
                         item = item,
@@ -425,6 +466,20 @@ private fun WebSubmissionReviewDialog(
     var examDropdownExpanded by remember { mutableStateOf(false) }
 
     val parsedAnswers = remember(submission.answersJson) { parseAnswersJson(submission.answersJson) }
+    val perQuestionMarks = remember(submission.id) { mutableStateMapOf<String, String>() }
+    val compiledTotal = remember(perQuestionMarks.toMap()) {
+        val values = perQuestionMarks.values.mapNotNull { it.trim().toDoubleOrNull() }
+        if (values.isEmpty()) null else values.sum()
+    }
+    LaunchedEffect(compiledTotal) {
+        if (compiledTotal != null) {
+            gradeText = if (compiledTotal % 1.0 == 0.0) {
+                compiledTotal.toInt().toString()
+            } else {
+                String.format(java.util.Locale.US, "%.2f", compiledTotal).trimEnd('0').trimEnd('.')
+            }
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -483,32 +538,66 @@ private fun WebSubmissionReviewDialog(
                             if (ans.text.isNotBlank()) {
                                 Text(ans.text, fontSize = 14.sp)
                             }
-                            if (!ans.fileUrl.isNullOrBlank()) {
-                                val directImgUrl = toDriveImagePreviewUrl(ans.fileUrl)
+                            ans.fileUrls.forEachIndexed { urlIdx, fileUrl ->
+                                if (ans.fileUrls.size > 1) {
+                                    Text("Page ${urlIdx + 1} of ${ans.fileUrls.size}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                val directImgUrl = toDriveImagePreviewUrl(fileUrl)
                                 if (directImgUrl != null) {
                                     AsyncImage(
                                         model = directImgUrl,
-                                        contentDescription = "Student attachment for ${ans.key}",
+                                        contentDescription = "Student attachment ${urlIdx + 1} for ${ans.key}",
                                         contentScale = ContentScale.FillWidth,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .heightIn(max = 260.dp)
                                             .clip(RoundedCornerShape(8.dp))
                                             .clickable {
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ans.fileUrl)))
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fileUrl)))
                                             }
                                     )
                                 }
                                 OutlinedButton(
                                     onClick = {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ans.fileUrl)))
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fileUrl)))
                                     }
                                 ) {
                                     Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Open Attachment (Image / PDF)")
+                                    Text(
+                                        if (ans.fileUrls.size > 1) "Open Page ${urlIdx + 1} (Image / PDF)"
+                                        else "Open Attachment (Image / PDF)"
+                                    )
                                 }
                             }
+                            // Per-question Marks input (auto-compiles Total below)
+                            OutlinedTextField(
+                                value = perQuestionMarks[ans.key] ?: "",
+                                onValueChange = { perQuestionMarks[ans.key] = it },
+                                label = { Text("Marks for ${ans.key.uppercase()}") },
+                                placeholder = { Text("e.g. 1, 4.5, 8") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+
+                // Live Compiled Total Summary
+                if (compiledTotal != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Compiled Total Marks", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text(gradeText, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -684,13 +773,15 @@ private fun PushRosterDialog(
 private fun WebSyncSettingsDialog(
     initialPracticeUrl: String,
     initialScheduledUrl: String,
-    initialPin: String,
+    initialPracticeToken: String,
+    initialScheduledToken: String,
     onDismiss: () -> Unit,
-    onSave: (practiceUrl: String, scheduledUrl: String, pin: String) -> Unit
+    onSave: (practiceUrl: String, scheduledUrl: String, practiceToken: String, scheduledToken: String) -> Unit
 ) {
     var practiceUrl by remember { mutableStateOf(initialPracticeUrl) }
     var scheduledUrl by remember { mutableStateOf(initialScheduledUrl) }
-    var pin by remember { mutableStateOf(initialPin) }
+    var practiceToken by remember { mutableStateOf(initialPracticeToken) }
+    var scheduledToken by remember { mutableStateOf(initialScheduledToken) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -704,22 +795,29 @@ private fun WebSyncSettingsDialog(
                     singleLine = true
                 )
                 OutlinedTextField(
+                    value = practiceToken,
+                    onValueChange = { practiceToken = it },
+                    label = { Text("Practice API Token") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true
+                )
+                OutlinedTextField(
                     value = scheduledUrl,
                     onValueChange = { scheduledUrl = it },
                     label = { Text("Scheduled Tests Web App URL") },
                     singleLine = true
                 )
                 OutlinedTextField(
-                    value = pin,
-                    onValueChange = { pin = it },
-                    label = { Text("Teacher Access PIN") },
+                    value = scheduledToken,
+                    onValueChange = { scheduledToken = it },
+                    label = { Text("Scheduled Tests API Token") },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true
                 )
             }
         },
         confirmButton = {
-            Button(onClick = { onSave(practiceUrl, scheduledUrl, pin) }) {
+            Button(onClick = { onSave(practiceUrl, scheduledUrl, practiceToken, scheduledToken) }) {
                 Text("Save")
             }
         },
@@ -739,15 +837,25 @@ private fun parseAnswersJson(rawJson: String): List<ParsedWebAnswer> {
             val value = obj.opt(key)
             if (value is JSONObject) {
                 val text = value.optString("text", "")
-                val url = value.optString("file_url", "").ifBlank { value.optString("image_url", "") }.ifBlank { null }
-                ParsedWebAnswer(key, text, url)
+                val urlsArray = value.optJSONArray("file_urls")
+                val urls = if (urlsArray != null && urlsArray.length() > 0) {
+                    (0 until urlsArray.length()).mapNotNull { idx ->
+                        urlsArray.optString(idx, "").takeIf { it.isNotBlank() }
+                    }
+                } else {
+                    listOfNotNull(
+                        value.optString("file_url", "").ifBlank { value.optString("image_url", "") }.ifBlank { null }
+                    )
+                }
+                ParsedWebAnswer(key, text, urls)
             } else {
                 val str = value?.toString().orEmpty()
-                val urlMatch = Regex("https://drive\\.google\\.com/[^\\s]+").find(str)
-                if (urlMatch != null) {
-                    ParsedWebAnswer(key, str.replace(urlMatch.value, "").trim(), urlMatch.value)
+                val matches = Regex("https://drive\\.google\\.com/[^\\s]+").findAll(str).map { it.value }.toList()
+                if (matches.isNotEmpty()) {
+                    val cleanedText = matches.fold(str) { acc, u -> acc.replace(u, "") }.trim()
+                    ParsedWebAnswer(key, cleanedText, matches)
                 } else {
-                    ParsedWebAnswer(key, str, null)
+                    ParsedWebAnswer(key, str, emptyList())
                 }
             }
         }

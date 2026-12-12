@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.aistudio.classroomlms.BuildConfig
 import com.aistudio.classroomlms.data.database.AppDatabase
 import com.aistudio.classroomlms.data.database.LmsSettings
 import com.aistudio.classroomlms.data.database.PreferencesManager
@@ -121,7 +122,26 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun deleteAllFaceEmbeddings() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                database.studentFaceEmbeddingDao().deleteAll()
+                _uiState.update { it.copy(userNotificationMessage = "All face recognition templates deleted.") }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(userNotificationMessage = "Failed to delete face templates.") }
+            }
+        }
+    }
+
     fun downloadAndPrepareUpdate() {
+        if (!BuildConfig.SELF_UPDATE_ENABLED) {
+            _uiState.update {
+                it.copy(
+                    updateDownloadError = "In-app APK updates are disabled for Google Play builds. Please update via Google Play."
+                )
+            }
+            return
+        }
         val info = _uiState.value.updateInfo ?: return
         if (_uiState.value.isDownloadingUpdate) return
         viewModelScope.launch {
