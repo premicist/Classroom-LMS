@@ -49,27 +49,14 @@ object ParentCommunicationHelper {
     }
 
     /**
-     * Generates an absenteeism alert message.
-     */
-    fun formatAbsenteeMessage(
-        studentName: String,
-        date: String,
-        classroomName: String = ""
-    ): String {
-        val classInfo = if (classroomName.isNotBlank()) " in $classroomName" else ""
-        return buildString {
-            append("⚠️ *School Absentee Notice*\n\n")
-            append("Dear Parent,\n")
-            append("This is to inform you that *${studentName.trim()}* is marked ABSENT today ($date)${classInfo}.\n")
-            append("If this absence was unexpected, please contact the school administration immediately.\n\n")
-            append("Best regards,\nClass Teacher")
-        }
-    }
-
-    /**
      * Launches WhatsApp directly with pre-filled message using standard wa.me URI.
      */
-    fun launchWhatsApp(context: Context, phone: String, message: String): Boolean {
+    fun launchWhatsApp(
+        context: Context,
+        phone: String,
+        message: String,
+        fallbackToChooser: Boolean = false
+    ): Boolean {
         val sanitized = sanitizePhoneNumber(phone)
         val cleanNumber = sanitized.removePrefix("+")
         return try {
@@ -85,6 +72,7 @@ object ParentCommunicationHelper {
             context.startActivity(intent)
             true
         } catch (e: Exception) {
+            if (fallbackToChooser) shareViaGenericIntent(context, message)
             false
         }
     }
@@ -92,7 +80,12 @@ object ParentCommunicationHelper {
     /**
      * Launches SMS app with pre-filled recipient and message using smsto: URI.
      */
-    fun launchSms(context: Context, phone: String, message: String): Boolean {
+    fun launchSms(
+        context: Context,
+        phone: String,
+        message: String,
+        fallbackToChooser: Boolean = false
+    ): Boolean {
         val sanitized = sanitizePhoneNumber(phone)
         return try {
             val uri = Uri.parse("smsto:$sanitized")
@@ -103,7 +96,16 @@ object ParentCommunicationHelper {
             context.startActivity(intent)
             true
         } catch (e: Exception) {
+            if (fallbackToChooser) shareViaGenericIntent(context, message)
             false
         }
+    }
+
+    fun shareViaGenericIntent(context: Context, message: String) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, message)
+        }
+        context.startActivity(Intent.createChooser(intent, "Send Message to Parent via"))
     }
 }

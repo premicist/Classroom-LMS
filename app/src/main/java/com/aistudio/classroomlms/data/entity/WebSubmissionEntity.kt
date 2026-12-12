@@ -3,6 +3,12 @@ package com.aistudio.classroomlms.data.entity
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
+/**
+ * Raw web-portal submission (`PRACTICE` or `SCHEDULED` test) synced via `WebExamSyncRepository`.
+ * Stored unlinked from local foreign keys and matched by `studentName`, `rollNo`, and `section`.
+ * Distinct from [HomeworkRecordEntity] (daily topic completion) and [SubmissionEntity]
+ * (per-assignment numeric grading).
+ */
 @Entity(tableName = "web_submissions")
 data class WebSubmissionEntity(
     @PrimaryKey

@@ -131,7 +131,7 @@ fun DashboardScreen(
             title = "Roster",
             icon = Icons.Default.People,
             color = MaterialTheme.colorScheme.tertiary,
-            onClick = { rosterViewModel.openStudentRoster() }
+            onClick = { viewModel.selectTab(LmsTab.STUDENTS) }
         ),
         ServicePortalTile(
             title = "Timetable",
@@ -427,7 +427,7 @@ fun DashboardScreen(
                         icon = Icons.Default.People,
                         accentColor = MaterialTheme.colorScheme.tertiary,
                         modifier = Modifier.weight(1f),
-                        onClick = { rosterViewModel.openStudentRoster() }
+                        onClick = { viewModel.selectTab(LmsTab.STUDENTS) }
                     )
                     QuickStatCard(
                         title = "Pending Grading",

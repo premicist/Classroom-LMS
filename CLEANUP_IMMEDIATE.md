@@ -16,7 +16,7 @@ This document records the immediate hardening and hygiene changes applied to the
 ## 2. Package Identity Notes
 
 - **`applicationId`**: Remains `com.aistudio.classroomlms.kxpyv` (matches Google Play Store and Firebase config).
-- **`namespace`**: Remains `com.example` (matches current Kotlin/Java package hierarchy under `src/main/java`).
+- **`namespace`**: Updated to `com.aistudio.classroomlms` (package migration from `com.example` completed; ProGuard rules and Room schemas under `app/schemas/com.aistudio.classroomlms.data.database.AppDatabase/` reflect this).
 - **`FileProvider`**: Declared as `${applicationId}.fileprovider` in `AndroidManifest.xml` — kept unchanged.
 
 ## 3. Git Hygiene Commands

@@ -12,6 +12,12 @@ enum class HomeworkStatus(val displayName: String, val scoreMultiplier: Double) 
     EXCUSED("Excused", 1.0)
 }
 
+/**
+ * Daily topic-level homework completion check (`DONE` / `PARTIAL` / `MISSING` / `EXCUSED`),
+ * keyed uniquely by `(classroomId, studentId, date, topic)`.
+ * Distinct from [SubmissionEntity] (per-assignment numeric grading) and [WebSubmissionEntity]
+ * (raw web-portal test submissions).
+ */
 @Entity(
     tableName = "homework_records",
     foreignKeys = [

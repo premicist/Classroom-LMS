@@ -127,7 +127,6 @@ import com.aistudio.classroomlms.ui.screens.PlannerScreen
 import com.aistudio.classroomlms.ui.screens.SchoolManagementScreen
 import com.aistudio.classroomlms.ui.screens.SchoolSelectionScreen
 import com.aistudio.classroomlms.ui.screens.SettingsScreen
-import com.aistudio.classroomlms.ui.screens.StudentRosterScreen
 import com.aistudio.classroomlms.ui.screens.TeacherLandingScreen
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.common.api.ApiException
@@ -237,7 +236,6 @@ fun LmsMainScreen(
         return
     }
 
-    val isStudentRosterOpen = rosterUiState.isStudentRosterOpen
     val isAddEditClassroomOpen = rosterUiState.isAddEditClassroomOpen
     val isAddEditStudentOpen = rosterUiState.isAddEditStudentOpen
     val isAddInterventionOpen = supportUiState.isAddInterventionOpen
@@ -332,9 +330,6 @@ fun LmsMainScreen(
     }
     BackHandler(enabled = uiState.isPlannerOpen) {
         viewModel.closePlanner()
-    }
-    BackHandler(enabled = isStudentRosterOpen) {
-        rosterViewModel.closeStudentRoster()
     }
     BackHandler(enabled = uiState.selectedStudentProfile != null) {
         viewModel.closeStudentProfile()
@@ -465,10 +460,11 @@ fun LmsMainScreen(
 
                 NavigationDrawerItem(
                     label = { Text("Student Roster") },
-                    selected = false,
+                    selected = !showLandingScreen && uiState.selectedTab == LmsTab.STUDENTS,
                     onClick = { 
                         scope.launch { drawerState.close() }
-                        rosterViewModel.openStudentRoster()
+                        showLandingScreen = false
+                        viewModel.selectTab(LmsTab.STUDENTS)
                     },
                     icon = { Icon(Icons.Default.People, contentDescription = "Student Roster") },
                     modifier = Modifier.padding(horizontal = 12.dp)
@@ -773,470 +769,63 @@ fun LmsMainScreen(
     }
         }
 
-    // --- MODAL DIALOGS & BOTTOM SHEETS ---
-
-    if (isAcademicCalendarOpen) {
-        AcademicCalendarScreen(
-            onBack = { isAcademicCalendarOpen = false }
-        )
-    }
-
-    if (isSchoolManagementOpen) {
-        SchoolManagementScreen(
-            onBack = { isSchoolManagementOpen = false }
-        )
-    }
-
-    if (isActivityHubOpen) {
-        ClassroomActivityHubScreen(
-            classroomName = uiState.activeClassroom?.name ?: "Classroom",
-            onBack = { isActivityHubOpen = false }
-        )
-    }
-
-    if (examUiState.gradingExam != null) {
-        com.aistudio.classroomlms.ui.screens.FullMarksEntryWorkspace(
-            exam = examUiState.gradingExam!!,
-            uiState = uiState,
-            examViewModel = examViewModel,
-            examUiState = examUiState,
-            onBack = { examViewModel.closeGradingWorkspace() }
-        )
-    }
-
-    if (uiState.isScheduleScreenOpen) {
-        ClassroomScheduleScreen(
-            uiState = uiState,
-            viewModel = viewModel,
-            onBack = { viewModel.closeScheduleScreen() }
-        )
-    }
-
-    // 1. Add / Edit Classroom Dialog
-    if (isAddEditClassroomOpen) {
-        val initialClassroom = rosterUiState.editingClassroom
-        AddEditClassroomDialog(
-            initialClassroom = initialClassroom,
-            onDismiss = {
-                rosterViewModel.closeAddEditClassroom()
-                rosterViewModel.closeDialogs()
-            },
-            onSave = { classroom ->
-                rosterViewModel.saveClassroom(classroom)
-            }
-        )
-    }
-
-    // 2. Add / Edit Student Dialog
-    if (isAddEditStudentOpen) {
-        val activeClassId = rosterUiState.editingStudent?.classroomId ?: uiState.activeClassroom?.id
-        if (activeClassId == null) {
-            LaunchedEffect(Unit) {
-                rosterViewModel.closeAddEditStudent()
-                viewModel.showToast("Create or select a class before adding students")
-            }
-        } else {
-            val isClassroomLinked = !uiState.activeClassroom?.linkedSpreadsheetId.isNullOrBlank()
-            val initialStudent = rosterUiState.editingStudent
-            AddEditStudentDialog(
-                classroomId = activeClassId,
-                initialStudent = initialStudent,
-                isClassroomLinked = isClassroomLinked,
-                onDismiss = {
-                    rosterViewModel.closeAddEditStudent()
-                    rosterViewModel.closeDialogs()
-                },
-                onSave = { student ->
-                    rosterViewModel.saveStudent(student)
+    LmsDialogsHost(
+        uiState = uiState,
+        viewModel = viewModel,
+        rosterUiState = rosterUiState,
+        rosterViewModel = rosterViewModel,
+        gradingUiState = gradingUiState,
+        gradingViewModel = gradingViewModel,
+        supportUiState = supportUiState,
+        studentSupportViewModel = studentSupportViewModel,
+        examUiState = examUiState,
+        examViewModel = examViewModel,
+        settingsUiState = settingsUiState,
+        settingsViewModel = settingsViewModel,
+        analyticsViewModel = analyticsViewModel,
+        syncViewModel = syncViewModel,
+        activityUiState = activityUiState,
+        plannerUiState = plannerUiState,
+        googleAccountName = googleAccount?.displayName,
+        googleAccountEmail = googleAccount?.email,
+        onGoogleSignIn = { signInLauncher.launch(authManager.getSignInIntent()) },
+        onGoogleSignOut = {
+            scope.launch {
+                try {
+                    authManager.signOutUser()
+                    googleAccount = null
+                    syncViewModel.checkSignInStatus()
+                    viewModel.showToast("Signed out of Google Sheets")
+                } catch (_: Exception) {
+                    viewModel.showToast("Could not complete Google sign-out. Please try again.")
                 }
-            )
+            }
+        },
+        onCloseDrawer = { scope.launch { drawerState.close() } },
+        isAcademicCalendarOpen = isAcademicCalendarOpen,
+        onCloseAcademicCalendar = { isAcademicCalendarOpen = false },
+        isSchoolManagementOpen = isSchoolManagementOpen,
+        onCloseSchoolManagement = { isSchoolManagementOpen = false },
+        isActivityHubOpen = isActivityHubOpen,
+        onCloseActivityHub = { isActivityHubOpen = false },
+        isAddEditClassroomOpen = isAddEditClassroomOpen,
+        isAddEditStudentOpen = isAddEditStudentOpen,
+        isAddInterventionOpen = isAddInterventionOpen,
+        isAddEditDisciplineOpen = isAddEditDisciplineOpen,
+        isLiveAssessmentDialogOpen = isLiveAssessmentDialogOpen,
+        isAddEditAssignmentOpen = isAddEditAssignmentOpen,
+        studentToDelete = studentToDelete,
+        onSetStudentToDelete = { studentToDelete = it },
+        showLinkSheetDialog = showLinkSheetDialog,
+        onOpenLinkSheetDialog = { showLinkSheetDialog = true },
+        onDismissLinkSheetDialog = { showLinkSheetDialog = false },
+        showRestoreWarningDialog = showRestoreWarningDialog,
+        pendingRestoreUri = pendingRestoreUri,
+        onDismissRestoreWarning = {
+            showRestoreWarningDialog = false
+            pendingRestoreUri = null
         }
-    }
-
-    // 3. Add / Edit Assignment Dialog
-    if (isAddEditAssignmentOpen) {
-        val activeClassId = gradingUiState.editingAssignment?.classroomId ?: uiState.activeClassroom?.id
-        if (activeClassId == null) {
-            LaunchedEffect(Unit) {
-                gradingViewModel.closeAddEditAssignment()
-                viewModel.showToast("Create or select a class before adding assignments")
-            }
-        } else {
-            val initialAssignment = gradingUiState.editingAssignment
-            AddEditAssignmentDialog(
-                classroomId = activeClassId,
-                initialAssignment = initialAssignment,
-                onDismiss = {
-                    gradingViewModel.closeAddEditAssignment()
-                },
-                onSave = { assignment ->
-                    gradingViewModel.saveAssignment(assignment)
-                },
-                prefillTitle = gradingUiState.prefillAssignmentTitle,
-                prefillDescription = gradingUiState.prefillAssignmentDescription
-            )
-        }
-    }
-
-
-    // 4. Grading Dialog
-    if (gradingUiState.isGradingSubmissionOpen && gradingUiState.gradingSubmission != null && gradingUiState.gradingAssignment != null && gradingUiState.gradingStudent != null) {
-        GradeSubmissionDialog(
-            submission = gradingUiState.gradingSubmission!!,
-            assignment = gradingUiState.gradingAssignment!!,
-            student = gradingUiState.gradingStudent!!,
-            onDismiss = { gradingViewModel.closeGradingDialog() },
-            onSave = { updatedSub ->
-                gradingViewModel.saveSubmission(updatedSub)
-            }
-        )
-    }
-
-    // 5. Student Detail Modal Sheet
-    if (uiState.selectedStudentProfile != null) {
-        val student = uiState.selectedStudentProfile!!.student
-        val trajectory = uiState.analytics.studentTrajectories.find { it.student.id == student.id }
-        val studentInterventions = uiState.interventions.filter { it.studentId == student.id }
-
-        val studentDiscipline = uiState.disciplineRecords.filter { it.studentId == student.id }
-        val studentLiveAssessments = uiState.liveAssessments.filter { it.studentId == student.id }
-        val studentActivities = activityUiState.activities.filter {
-            it.firstWinnerStudentId == student.id ||
-                it.secondWinnerStudentId == student.id ||
-                it.thirdWinnerStudentId == student.id
-        }
-
-        StudentDetailDialog(
-            summary = uiState.selectedStudentProfile!!,
-            trajectory = trajectory,
-            interventions = studentInterventions,
-            disciplineRecords = studentDiscipline,
-            liveAssessments = studentLiveAssessments,
-            studentActivities = studentActivities,
-            classroomName = uiState.activeClassroom?.name ?: "Classroom",
-            isClassroomLinked = !uiState.activeClassroom?.linkedSpreadsheetId.isNullOrBlank(),
-            onDismiss = { viewModel.closeStudentProfile() },
-            onEditStudent = {
-                viewModel.closeStudentProfile()
-                rosterViewModel.openEditStudent(student)
-            },
-            onDeleteStudent = {
-                studentToDelete = student
-                viewModel.closeStudentProfile()
-            },
-            onLogIntervention = {
-                viewModel.closeStudentProfile()
-                studentSupportViewModel.openAddIntervention(student)
-            },
-            onLogDiscipline = {
-                viewModel.closeStudentProfile()
-                studentSupportViewModel.openAddDiscipline(student)
-            },
-            onLogLiveAssessment = {
-                viewModel.closeStudentProfile()
-                studentSupportViewModel.openLiveAssessment(student)
-            },
-            onExportDisciplineIncidentSlip = { record ->
-                studentSupportViewModel.exportDisciplineIncidentSlip(context, student, record)
-            },
-            onSendWhatsAppRemark = { record ->
-                studentSupportViewModel.sendWhatsAppRemark(context, student, record)
-            },
-            onSendSmsRemark = { record ->
-                studentSupportViewModel.sendSmsRemark(context, student, record)
-            },
-            onExportReport = {
-                val report = viewModel.generateStudentPortfolioReportText(student.id)
-                viewModel.openExportReport(report, "Student Progress Portfolio - ${student.name}")
-            }
-        )
-    }
-
-    // 6. Teacher Intervention & Action Note Dialog
-    if (isAddInterventionOpen) {
-        InterventionDialog(
-            intervention = supportUiState.editingIntervention,
-            initialStudent = supportUiState.interventionStudent,
-            students = supportUiState.students,
-            onDismiss = {
-                studentSupportViewModel.closeInterventionDialog()
-            },
-            onSave = { studentId, type, title, notes, date, resolved ->
-                studentSupportViewModel.saveIntervention(studentId, type, title, notes, date, resolved)
-            },
-            onDelete = { id ->
-                studentSupportViewModel.deleteIntervention(id)
-            }
-        )
-    }
-
-    // 8. Report Export Sheet
-    if (uiState.isExportReportOpen && uiState.exportReportContent.isNotEmpty()) {
-        ReportExportDialog(
-            reportText = uiState.exportReportContent,
-            reportTitle = uiState.exportReportTitle,
-            onDismiss = {
-                viewModel.closeExportReport()
-            }
-        )
-    }
-
-    // Full student roster (scoped to active classroom)
-    if (isStudentRosterOpen) {
-        StudentRosterScreen(
-            students = uiState.students,
-            classrooms = uiState.classrooms,
-            activeClassroomId = uiState.activeClassroom?.id,
-            onBack = { rosterViewModel.closeStudentRoster() },
-            onAddStudent = { rosterViewModel.openAddStudent() },
-            onEditStudent = { rosterViewModel.openEditStudent(it) },
-            onDeleteStudent = { rosterViewModel.deleteStudent(it.id) },
-            onReassignClassroom = { student, newId ->
-                rosterViewModel.reassignStudentClassroom(student, newId)
-            },
-            onLogDiscipline = { student ->
-                studentSupportViewModel.openAddDiscipline(student)
-            },
-            onImportCsv = { uri ->
-                val classroomId = uiState.activeClassroom?.id ?: return@StudentRosterScreen
-                rosterViewModel.importStudentsFromCsv(classroomId, uri)
-            }
-        )
-    }
-
-    // Discipline & Behavior Logging Dialog
-    if (isAddEditDisciplineOpen && supportUiState.disciplineStudent != null) {
-        val student = supportUiState.disciplineStudent!!
-        val activeClassId = uiState.activeClassroom?.id ?: student.classroomId
-        val availableStudents = if (supportUiState.students.isNotEmpty()) supportUiState.students else uiState.students
-        DisciplineLogDialog(
-            student = student,
-            students = availableStudents,
-            initialRecord = supportUiState.editingDisciplineRecord,
-            classroomId = activeClassId,
-            onDismiss = {
-                studentSupportViewModel.closeDisciplineDialog()
-            },
-            onSave = { record ->
-                studentSupportViewModel.saveDisciplineRecord(record)
-            },
-            onDelete = { record ->
-                studentSupportViewModel.deleteDisciplineRecord(record)
-            },
-            onSaveAndSendWhatsApp = { targetStudent, record ->
-                studentSupportViewModel.saveDisciplineRecord(record)
-                studentSupportViewModel.sendWhatsAppRemark(context, targetStudent, record)
-            },
-            onSaveAndSendSms = { targetStudent, record ->
-                studentSupportViewModel.saveDisciplineRecord(record)
-                studentSupportViewModel.sendSmsRemark(context, targetStudent, record)
-            }
-        )
-    }
-
-    // Live Class Formative Assessment Dialog
-    if (isLiveAssessmentDialogOpen) {
-        val activeClassId = uiState.activeClassroom?.id
-        if (activeClassId == null) {
-            LaunchedEffect(Unit) {
-                studentSupportViewModel.closeLiveAssessmentDialog()
-                viewModel.showToast("Create or select a class before logging assessments")
-            }
-        } else {
-            val suggestedTopics = remember(plannerUiState.lessonPlans, plannerUiState.lessonPlanSessions) {
-                (plannerUiState.lessonPlanSessions.mapNotNull { s ->
-                    s.evaluationNote.takeIf { it.isNotBlank() } ?: s.learningOutcome.takeIf { it.isNotBlank() && !s.isClosingSession }
-                } + plannerUiState.lessonPlans.map { it.unitTitle })
-                    .map { it.trim() }
-                    .filter { it.isNotBlank() }
-                    .distinct()
-                    .take(12)
-            }
-            LiveAssessmentDialog(
-                initialStudent = supportUiState.liveAssessmentStudent,
-                students = supportUiState.students,
-                initialAssessment = supportUiState.editingLiveAssessment,
-                classroomId = activeClassId,
-                onDismiss = {
-                    studentSupportViewModel.closeLiveAssessmentDialog()
-                },
-                onSave = { assessment ->
-                    studentSupportViewModel.saveLiveAssessment(assessment)
-                },
-                onDelete = { assessment ->
-                    studentSupportViewModel.deleteLiveAssessment(assessment)
-                },
-                prefillTopic = supportUiState.prefillLiveAssessmentTopic,
-                prefillTaskType = supportUiState.prefillLiveAssessmentTaskType,
-                suggestedTopics = suggestedTopics
-            )
-        }
-    }
-
-    // Delete Student Confirmation Dialog
-    if (studentToDelete != null) {
-        AlertDialog(
-            onDismissRequest = { studentToDelete = null },
-            title = { Text("Delete Student") },
-            text = { Text("Are you sure you want to remove '${studentToDelete?.name}'? All grades, attendance, and homework records for this student will be deleted.") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        studentToDelete?.let { rosterViewModel.deleteStudent(it.id) }
-                        studentToDelete = null
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) {
-                    Text("Delete")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { studentToDelete = null }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
-
-    if (uiState.isPlannerOpen && uiState.activeClassroom != null) {
-        PlannerScreen(
-            classroomId = uiState.activeClassroom!!.id,
-            viewModel = viewModel,
-            onBack = { viewModel.closePlanner() }
-        )
-    }
-
-    if (uiState.isSettingsOpen) {
-        val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
-        SettingsScreen(
-            uiState = settingsUiState,
-            viewModel = settingsViewModel,
-            syncViewModel = syncViewModel,
-            googleAccountName = googleAccount?.displayName,
-            googleAccountEmail = googleAccount?.email,
-            onGoogleSignIn = { signInLauncher.launch(authManager.getSignInIntent()) },
-            onGoogleSignOut = {
-                scope.launch {
-                    try {
-                        authManager.signOutUser()
-                        googleAccount = null
-                        syncViewModel.checkSignInStatus()
-                        viewModel.showToast("Signed out of Google Sheets")
-                    } catch (_: Exception) {
-                        viewModel.showToast("Could not complete Google sign-out. Please try again.")
-                    }
-                }
-            },
-            onLinkGoogleSheet = {
-                if (uiState.activeClassroom == null) {
-                    viewModel.showToast("Create or select a class before linking a spreadsheet")
-                } else {
-                    showLinkSheetDialog = true
-                }
-            },
-            onUnlinkGoogleSheet = {
-                uiState.activeClassroom?.id?.let { syncViewModel.linkSpreadsheet(it, "") }
-            },
-            onDismiss = {
-                viewModel.closeSettings()
-            }
-        )
-    }
-
-    if (showLinkSheetDialog && uiState.activeClassroom != null) {
-        val currentClassroom = uiState.activeClassroom!!
-        LinkGoogleSheetDialog(
-            classroom = currentClassroom,
-            onDismiss = { showLinkSheetDialog = false },
-            onLink = { spreadsheetId ->
-                showLinkSheetDialog = false
-                syncViewModel.linkSpreadsheet(currentClassroom.id, spreadsheetId)
-            },
-            onUnlink = {
-                showLinkSheetDialog = false
-                syncViewModel.linkSpreadsheet(currentClassroom.id, "")
-            }
-        )
-    }
-
-    // App Update Dialog
-    if (settingsUiState.isUpdateDialogOpen && settingsUiState.updateInfo != null) {
-        UpdateAlertDialog(
-            updateInfo = settingsUiState.updateInfo!!,
-            isDownloading = settingsUiState.isDownloadingUpdate,
-            downloadProgress = settingsUiState.updateDownloadProgress,
-            downloadedApkPath = settingsUiState.downloadedApkPath,
-            downloadError = settingsUiState.updateDownloadError,
-            onDownloadUpdate = { settingsViewModel.downloadAndPrepareUpdate() },
-            onDismiss = { settingsViewModel.closeUpdateDialog() }
-        )
-    }
-
-    // Generate Custom Report Dialog Center
-    if (uiState.isGenerateReportDialogOpen) {
-        GenerateReportDialog(
-            classrooms = uiState.classrooms,
-            activeClassroomId = uiState.activeClassroom?.id,
-            onDismiss = { viewModel.closeGenerateReportDialog() },
-            onGeneratePdf = { reportType, targetClassId, dateRange, atRisk, diff, dist, att ->
-                viewModel.generateAndShareCustomPdf(reportType = reportType,
-                    targetClassroomId = targetClassId,
-                    dateRange = dateRange,
-                    includeAtRisk = atRisk,
-                    includeDifficulty = diff,
-                    includeDistribution = dist,
-                    includeAttendance = att
-                )
-            },
-            onPreviewText = { reportType, targetClassId, dateRange, atRisk, diff, dist, att ->
-                val reportText = analyticsViewModel.generateCustomReportText(
-                    reportType = reportType,
-                    targetClassroomId = targetClassId,
-                    dateRange = dateRange,
-                    includeAtRisk = atRisk,
-                    includeDifficulty = diff,
-                    includeDistribution = dist,
-                    includeAttendance = att
-                )
-                viewModel.closeGenerateReportDialog()
-                viewModel.openExportReport(reportText, "${reportType.title} Preview")
-            }
-        )
-    }
-
-    // Restore Backup Confirmation Dialog
-    if (showRestoreWarningDialog && pendingRestoreUri != null) {
-        AlertDialog(
-            onDismissRequest = {
-                showRestoreWarningDialog = false
-                pendingRestoreUri = null
-            },
-            title = { Text("Restore Database Backup?", fontWeight = FontWeight.Bold) },
-            text = { Text("Restoring from a backup file will replace all current classrooms, students, grades, and records with the data from the backup file. This action cannot be undone.") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val uriToRestore = pendingRestoreUri
-                        showRestoreWarningDialog = false
-                        pendingRestoreUri = null
-                        scope.launch { drawerState.close() }
-                        uriToRestore?.let { settingsViewModel.restoreBackup(it) }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) {
-                    Text("Restore")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showRestoreWarningDialog = false
-                    pendingRestoreUri = null
-                }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
+    )
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier

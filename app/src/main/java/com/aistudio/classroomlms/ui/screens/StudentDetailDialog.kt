@@ -92,7 +92,7 @@ import com.aistudio.classroomlms.ui.viewmodel.StudentGradeSummary
 import com.aistudio.classroomlms.ui.viewmodel.StudentProgressTrajectory
 import com.aistudio.classroomlms.ui.viewmodel.StudentTier
 import com.aistudio.classroomlms.ui.viewmodel.TrajectoryTrend
-import com.aistudio.classroomlms.util.CommunicationUtils
+import com.aistudio.classroomlms.util.ParentCommunicationHelper
 import com.aistudio.classroomlms.util.ParentMessageFormatter
 import com.aistudio.classroomlms.util.PdfReportExporter
 
@@ -399,7 +399,7 @@ fun StudentDetailDialog(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Button(
                                     onClick = {
-                                        CommunicationUtils.sendWhatsAppMessage(context, student.guardianContact, currentMessage)
+                                        ParentCommunicationHelper.launchWhatsApp(context, student.guardianContact, currentMessage, fallbackToChooser = true)
                                     },
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                     shape = RoundedCornerShape(6.dp)
@@ -988,10 +988,11 @@ fun StudentDetailDialog(
                         ) {
                             Button(
                                 onClick = {
-                                    CommunicationUtils.sendWhatsAppMessage(
+                                    ParentCommunicationHelper.launchWhatsApp(
                                         context = context,
-                                        phoneNumber = student.guardianContact,
-                                        message = messageText
+                                        phone = student.guardianContact,
+                                        message = messageText,
+                                        fallbackToChooser = true
                                     )
                                 },
                                 modifier = Modifier.weight(1f),
@@ -1005,10 +1006,11 @@ fun StudentDetailDialog(
 
                             Button(
                                 onClick = {
-                                    CommunicationUtils.sendSmsMessage(
+                                    ParentCommunicationHelper.launchSms(
                                         context = context,
-                                        phoneNumber = student.guardianContact,
-                                        message = messageText
+                                        phone = student.guardianContact,
+                                        message = messageText,
+                                        fallbackToChooser = true
                                     )
                                 },
                                 modifier = Modifier.weight(1f),

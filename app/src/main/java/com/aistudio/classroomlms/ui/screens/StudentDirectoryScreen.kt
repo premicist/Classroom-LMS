@@ -1,5 +1,8 @@
 package com.aistudio.classroomlms.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +37,7 @@ import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -112,6 +116,12 @@ fun StudentDirectoryScreen(
 
     val tabs = listOf("Student Directory", "Behavioral Diary & Remarks")
     val isClassroomLinked = !uiState.activeClassroom?.linkedSpreadsheetId.isNullOrBlank()
+    val csvPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        val classroomId = uiState.activeClassroom?.id ?: return@rememberLauncherForActivityResult
+        uri?.let { rosterViewModel.importStudentsFromCsv(classroomId, it) }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -214,8 +224,25 @@ fun StudentDirectoryScreen(
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
+                                if (!isClassroomLinked && uiState.activeClassroom != null) {
+                                    TextButton(
+                                        onClick = { csvPickerLauncher.launch(arrayOf("text/*", "application/csv", "*/*")) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.UploadFile,
+                                            contentDescription = "Import CSV",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Import CSV", fontSize = 12.sp)
+                                    }
+                                } else {
+                                    Spacer(modifier = Modifier.width(1.dp))
+                                }
                                 StudentSortControl(
                                     order = studentSortOrder,
                                     onOrderSelected = { studentSortOrder = it }

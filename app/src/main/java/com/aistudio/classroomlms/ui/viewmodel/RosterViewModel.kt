@@ -26,7 +26,6 @@ data class RosterUiState(
     val editingClassroom: ClassroomEntity? = null,
     val isAddEditStudentOpen: Boolean = false,
     val editingStudent: StudentEntity? = null,
-    val isStudentRosterOpen: Boolean = false,
     val userNotificationMessage: String? = null
 )
 
@@ -72,14 +71,6 @@ class RosterViewModel @Inject constructor(
 
     fun closeAddEditStudent() {
         _uiState.update { it.copy(isAddEditStudentOpen = false, editingStudent = null) }
-    }
-
-    fun openStudentRoster() {
-        _uiState.update { it.copy(isStudentRosterOpen = true) }
-    }
-
-    fun closeStudentRoster() {
-        _uiState.update { it.copy(isStudentRosterOpen = false) }
     }
 
     fun closeDialogs() {

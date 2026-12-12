@@ -67,7 +67,7 @@ import net.sqlcipher.database.SupportFactory
     version = 14,
     exportSchema = true,
 )
-@TypeConverters(Converters::class, com.aistudio.classroomlms.data.entity.Converters::class)
+@TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun classroomDao(): ClassroomDao
     abstract fun studentDao(): StudentDao

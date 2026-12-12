@@ -13,6 +13,12 @@ enum class SubmissionStatus(val displayName: String) {
     MISSING("Missing")
 }
 
+/**
+ * Per-assignment submission and numeric/status grading record for an [AssignmentEntity],
+ * keyed uniquely by `(assignmentId, studentId)`.
+ * Distinct from [HomeworkRecordEntity] (daily topic completion) and [WebSubmissionEntity]
+ * (raw web-portal test submissions).
+ */
 @Entity(
     tableName = "submissions",
     foreignKeys = [

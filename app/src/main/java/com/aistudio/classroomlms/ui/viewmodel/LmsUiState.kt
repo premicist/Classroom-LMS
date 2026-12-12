@@ -218,10 +218,6 @@ data class LmsUiState(
     val analyticsTierFilter: StudentTier? = null, // null for all tiers
     val analyticsViewSection: Int = 0, // 0 = Trends Over Time, 1 = Difficulty Areas, 2 = Student Support & Enrichment Roster
     
-    val isGradingSubmissionOpen: Boolean = false,
-    val gradingSubmission: SubmissionEntity? = null,
-    val gradingAssignment: AssignmentEntity? = null,
-    val gradingStudent: StudentEntity? = null,
     val selectedStudentProfile: StudentGradeSummary? = null,
     val disciplineRecords: List<DisciplineRecordEntity> = emptyList(),
     val liveAssessments: List<LiveAssessmentEntity> = emptyList(),
@@ -254,7 +250,6 @@ data class LmsUiState(
 
     // Term Weighting Configuration State
     val termWeightConfig: TermWeightConfig = TermWeightConfig(),
-    val isTermWeightingDialogOpen: Boolean = false,
 
     // Persisted App Settings & Security
     val settings: LmsSettings = LmsSettings()

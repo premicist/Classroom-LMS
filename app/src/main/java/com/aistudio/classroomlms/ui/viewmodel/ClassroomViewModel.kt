@@ -254,17 +254,6 @@ class ClassroomViewModel @Inject constructor(
         _uiState.update { it.copy(isRemedialPlanDialogOpen = false, selectedDifficultyAreaForRemedial = null) }
     }
 
-    fun openTermWeightingDialog() { _uiState.update { it.copy(isTermWeightingDialogOpen = true) } }
-    fun closeTermWeightingDialog() { _uiState.update { it.copy(isTermWeightingDialogOpen = false) } }
-
-    fun saveTermWeightConfig(config: TermWeightConfig) {
-        viewModelScope.launch {
-            preferencesManager.saveTermWeightConfig(config)
-            _uiState.update { it.copy(termWeightConfig = config) }
-            closeTermWeightingDialog()
-        }
-    }
-
     // ---- Feedback ----
     fun showToast(message: String) { _uiState.update { it.copy(userNotificationMessage = message) } }
     fun clearToast() { _uiState.update { it.copy(userNotificationMessage = null) } }

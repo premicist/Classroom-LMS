@@ -11,10 +11,8 @@ plugins {
 }
 
 android {
-  // namespace must match the Kotlin/Java package root under src/main/java.
   // applicationId is the Play Store / Firebase identity — do not change without
   // updating google-services.json and accepting a new-install requirement.
-  // Future work: migrate sources to com.aistudio.classroomlms and align both.
   namespace = "com.aistudio.classroomlms"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
@@ -89,18 +87,11 @@ googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.W
 // Robolectric version is pinned in gradle/libs.versions.toml to 4.16.1
 // CI also verifies the robolectric.properties file pins sdk=34
 
-// Some unused dependencies are commented out below instead of being removed.
-// This makes it easy to add them back in the future if needed.
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
-  // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.biometric)
-  // implementation(libs.androidx.camera.camera2)
-  // implementation(libs.androidx.camera.core)
-  // implementation(libs.androidx.camera.lifecycle)
-  // implementation(libs.androidx.camera.view)
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.compose.material3)
@@ -119,8 +110,6 @@ dependencies {
   implementation(libs.coil.compose)
   implementation(libs.converter.moshi)
   implementation(libs.firebase.ai)
-  // Uncomment to use Firestore:
-  // implementation(libs.firebase.firestore)
 
   // Firebase Auth, Messaging, and Google Sign-In:
   implementation(libs.firebase.auth)
@@ -136,7 +125,6 @@ dependencies {
   implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
-  // implementation(libs.play.services.location)
   implementation(libs.retrofit)
   implementation(libs.hilt.android)
   implementation(libs.androidx.hilt.navigation.compose)

@@ -50,10 +50,6 @@ data class AnalyticsUiState(
     val studentGradeSummaries: List<StudentGradeSummary> = emptyList(),
     val attendanceReport: AttendanceReport? = null,
     val interventions: List<InterventionEntity> = emptyList(),
-    val isGenerateReportDialogOpen: Boolean = false,
-    val isExportReportOpen: Boolean = false,
-    val exportReportContent: String = "",
-    val exportReportTitle: String = "Classroom LMS Report",
     val userNotificationMessage: String? = null
 )
 
@@ -142,7 +138,8 @@ class AnalyticsViewModel @Inject constructor(
                             students = data.students,
                             studentGradeSummaries = summaries,
                             analytics = analytics,
-                            attendanceReport = attReport
+                            attendanceReport = attReport,
+                            interventions = data.interventions
                         )
                     }
                 }
@@ -160,34 +157,6 @@ class AnalyticsViewModel @Inject constructor(
         val interventions: List<InterventionEntity>,
         val termWeightConfig: TermWeightConfig
     )
-
-    fun openGenerateReportDialog() {
-        _uiState.update { it.copy(isGenerateReportDialogOpen = true) }
-    }
-
-    fun closeGenerateReportDialog() {
-        _uiState.update { it.copy(isGenerateReportDialogOpen = false) }
-    }
-
-    fun openExportReport(reportText: String, title: String = "Classroom LMS Report") {
-        _uiState.update {
-            it.copy(
-                isExportReportOpen = true,
-                exportReportContent = reportText,
-                exportReportTitle = title
-            )
-        }
-    }
-
-    fun closeExportReport() {
-        _uiState.update {
-            it.copy(
-                isExportReportOpen = false,
-                exportReportContent = "",
-                exportReportTitle = "Classroom LMS Report"
-            )
-        }
-    }
 
     fun generateCustomReportText(
         reportType: ReportType,
