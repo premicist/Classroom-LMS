@@ -27,7 +27,7 @@ jobs:
       - name: Decode Keystore
         if: env.KEYSTORE_BASE64 != ''
         id: write_file
-        uses: timheuer/base64-to-file@v1
+        uses: timheuer/base64-to-file@v2
         with:
           fileName: 'my-upload-key.jks'
           encodedString: ${{ secrets.KEYSTORE_BASE64 }}
