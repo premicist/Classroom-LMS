@@ -27,6 +27,10 @@ class FakeClassroomDao : ClassroomDao {
         return classroomsFlow.value
     }
 
+    override fun getAllClassroomsIncludingArchivedSync(): List<ClassroomEntity> {
+        return classroomsFlow.value
+    }
+
     override fun getClassroomById(id: Long): Flow<ClassroomEntity?> {
         return classroomsFlow.map { list -> list.find { it.id == id } }
     }
@@ -69,6 +73,12 @@ class FakeClassroomDao : ClassroomDao {
     }
 
     override suspend fun assignClassroomToSchool(classroomId: Long, schoolId: Long?) {
+        classroomsFlow.update { current ->
+            current.map { if (it.id == classroomId) it.copy(schoolId = schoolId) else it }
+        }
+    }
+
+    override fun updateSchoolIdSync(classroomId: Long, schoolId: Long) {
         classroomsFlow.update { current ->
             current.map { if (it.id == classroomId) it.copy(schoolId = schoolId) else it }
         }

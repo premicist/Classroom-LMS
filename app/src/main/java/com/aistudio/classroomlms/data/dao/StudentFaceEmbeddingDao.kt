@@ -31,6 +31,12 @@ interface StudentFaceEmbeddingDao {
     @Query("SELECT * FROM student_face_embeddings WHERE studentId = :studentId LIMIT 1")
     suspend fun getEmbeddingForStudent(studentId: Long): StudentFaceEmbeddingEntity?
 
+    @Query("SELECT * FROM student_face_embeddings")
+    fun getAllEmbeddingsSync(): List<StudentFaceEmbeddingEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun insertEmbeddingsSync(items: List<StudentFaceEmbeddingEntity>)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: StudentFaceEmbeddingEntity)
 

@@ -95,7 +95,7 @@ class SyncRepository(
                 }
                 api.batchUpdate(spreadsheetId, ctx.authHeader, BatchUpdateSpreadsheetRequest(requests))
             } catch (e: Exception) {
-                SafeLogger.w(tag, "Failed to auto-create missing tabs, attempting export anyway: ${e.message}")
+                SafeLogger.w(tag, "Failed to auto-create missing tabs, attempting export anyway", e)
             }
         }
 

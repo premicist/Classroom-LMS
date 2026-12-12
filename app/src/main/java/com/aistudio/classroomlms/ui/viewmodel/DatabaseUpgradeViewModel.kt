@@ -1,11 +1,15 @@
 package com.aistudio.classroomlms.ui.viewmodel
 
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.aistudio.classroomlms.data.database.AppDatabase
+import com.aistudio.classroomlms.data.database.LegacyBackupRecovery
 import com.aistudio.classroomlms.data.database.LegacyDatabaseMigrator
 import com.aistudio.classroomlms.data.database.MigrationResult
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +26,7 @@ sealed class DatabaseUpgradeState {
 
 @HiltViewModel
 class DatabaseUpgradeViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val migrator: LegacyDatabaseMigrator
 ) : ViewModel() {
 
@@ -56,7 +61,15 @@ class DatabaseUpgradeViewModel @Inject constructor(
                 }
             }
         } else {
-            _upgradeState.value = DatabaseUpgradeState.Completed
+            viewModelScope.launch(Dispatchers.IO) {
+                runCatching {
+                    LegacyBackupRecovery.recoverMissingDataIfNeeded(
+                        context,
+                        AppDatabase.getInstance(context)
+                    )
+                }
+                _upgradeState.value = DatabaseUpgradeState.Completed
+            }
         }
     }
 

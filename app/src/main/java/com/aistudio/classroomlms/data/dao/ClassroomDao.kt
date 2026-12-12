@@ -23,6 +23,9 @@ interface ClassroomDao {
     @Query("SELECT * FROM classrooms ORDER BY createdAt DESC")
     suspend fun getAllClassroomsIncludingArchived(): List<ClassroomEntity>
 
+    @Query("SELECT * FROM classrooms ORDER BY createdAt DESC")
+    fun getAllClassroomsIncludingArchivedSync(): List<ClassroomEntity>
+
     @Query("SELECT * FROM classrooms WHERE id = :id")
     fun getClassroomById(id: Long): Flow<ClassroomEntity?>
 
@@ -46,6 +49,9 @@ interface ClassroomDao {
 
     @Query("UPDATE classrooms SET schoolId = :schoolId WHERE id = :classroomId")
     suspend fun assignClassroomToSchool(classroomId: Long, schoolId: Long?)
+
+    @Query("UPDATE classrooms SET schoolId = :schoolId WHERE id = :classroomId")
+    fun updateSchoolIdSync(classroomId: Long, schoolId: Long)
 
     @Query("UPDATE classrooms SET schoolId = NULL WHERE schoolId = :schoolId")
     suspend fun clearSchoolAssignmentForSchool(schoolId: Long)

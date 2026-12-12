@@ -185,7 +185,11 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        "Download imports Sheets data to this device. Upload exports local classroom records to the linked Sheet.",
+                        if (com.aistudio.classroomlms.ui.viewmodel.SyncViewModel.SHEETS_DOWNLOAD_ENABLED) {
+                            "Download imports Sheets data to this device. Upload exports local classroom records to the linked Sheet."
+                        } else {
+                            "Upload exports local classroom records to the linked Sheet. Download is temporarily paused until v1.8.0 to protect local data."
+                        },
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -205,21 +209,23 @@ fun SettingsScreen(
                         }
                     }
 
-                    Button(
-                        onClick = { classroom?.id?.let(syncViewModel::downloadFromSheet) },
-                        enabled = googleAccountEmail != null &&
-                            !classroom?.linkedSpreadsheetId.isNullOrBlank() &&
-                            !syncUiState.isTransferRunning,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(if (syncUiState.isDownloading) "Downloading…" else "Download from Sheet")
+                    if (com.aistudio.classroomlms.ui.viewmodel.SyncViewModel.SHEETS_DOWNLOAD_ENABLED) {
+                        Button(
+                            onClick = { classroom?.id?.let(syncViewModel::downloadFromSheet) },
+                            enabled = googleAccountEmail != null &&
+                                !classroom?.linkedSpreadsheetId.isNullOrBlank() &&
+                                !syncUiState.isTransferRunning,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (syncUiState.isDownloading) "Downloading…" else "Download from Sheet")
+                        }
+                        Text(
+                            text = syncUiState.lastDownloadResult?.let { "Last download: $it" }
+                                ?: "No download recorded yet.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                    Text(
-                        text = syncUiState.lastDownloadResult?.let { "Last download: $it" }
-                            ?: "No download recorded yet.",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
 
                     Button(
                         onClick = { classroom?.id?.let(syncViewModel::uploadToSheet) },

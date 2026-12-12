@@ -23,17 +23,18 @@ class BootCompletedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (Intent.ACTION_BOOT_COMPLETED == intent.action) {
             SafeLogger.d(TAG, "Device boot completed, rescheduling reminders")
-            
-            // Use a background thread to avoid blocking the main thread
-            Executors.newSingleThreadExecutor().execute {
-                val appContext = context.applicationContext as LmsApplication
-                val db = AppDatabase.getInstance(appContext)
-                val plannerDao = db.plannerDao()
-                
+
+            val pendingResult = goAsync()
+            val executor = Executors.newSingleThreadExecutor()
+            executor.execute {
                 try {
+                    val appContext = context.applicationContext as LmsApplication
+                    val db = AppDatabase.getInstance(appContext)
+                    val plannerDao = db.plannerDao()
+
                     // Get all lesson plans with enabled reminders
                     val plansWithReminders: List<LessonPlanEntity> = plannerDao.getLessonPlansWithReminders()
-                    
+
                     for (plan in plansWithReminders) {
                         if (plan.reminderEnabled && plan.reminderTime > 0) {
                             // Check if the reminder time is still in the future
@@ -53,6 +54,9 @@ class BootCompletedReceiver : BroadcastReceiver() {
                     }
                 } catch (e: Exception) {
                     SafeLogger.e(TAG, "Error rescheduling reminders on boot", e)
+                } finally {
+                    executor.shutdown()
+                    pendingResult.finish()
                 }
             }
         }

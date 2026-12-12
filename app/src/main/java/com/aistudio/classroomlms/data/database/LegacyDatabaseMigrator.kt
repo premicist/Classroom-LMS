@@ -1,5 +1,6 @@
 package com.aistudio.classroomlms.data.database
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
 import androidx.room.Room
@@ -25,9 +26,12 @@ sealed class MigrationResult {
  */
 @Singleton
 class LegacyDatabaseMigrator @Inject constructor(
-    private val context: Context
+    context: Context
 ) {
+    private val context: Context = context.applicationContext
+
     companion object {
+        @SuppressLint("StaticFieldLeak") // Stores applicationContext only
         @Volatile
         private var INSTANCE: LegacyDatabaseMigrator? = null
 
@@ -109,8 +113,8 @@ class LegacyDatabaseMigrator @Inject constructor(
                 .build()
                 legacyDb = sourceDb
 
-                // 2. Fetch all data from legacy database
-                val classrooms = sourceDb.classroomDao().getAllClassroomsOnce()
+                // 2. Fetch ALL 20 tables from legacy database (including archived classrooms)
+                val classrooms = sourceDb.classroomDao().getAllClassroomsIncludingArchived()
                 val students = sourceDb.studentDao().getAllStudentsOnce()
                 val assignments = sourceDb.assignmentDao().getAllAssignmentsOnce()
                 val submissions = sourceDb.submissionDao().getAllSubmissionsOnce()
@@ -118,21 +122,30 @@ class LegacyDatabaseMigrator @Inject constructor(
                 val attendanceRecords = sourceDb.attendanceDao().getAllAttendanceRecordsOnce()
                 val interventions = sourceDb.interventionDao().getAllInterventionsOnce()
                 val lessonPlans = sourceDb.plannerDao().getAllLessonPlansOnce()
+                val lessonPlanSessions = sourceDb.plannerDao().getAllLessonPlanSessionsOnce()
                 val dailyLogs = sourceDb.plannerDao().getAllDailyLogsOnce()
                 val classSchedules = sourceDb.classScheduleDao().getAllSchedulesOnce()
                 val disciplineRecords = sourceDb.disciplineDao().getAllDisciplineRecordsOnce()
                 val liveAssessments = sourceDb.liveAssessmentDao().getAllAssessmentsOnce()
                 val exams = sourceDb.examDao().getAllExamsOnce()
                 val examMarks = sourceDb.examDao().getAllExamMarksOnce()
+                val academicEvents = sourceDb.academicEventDao().getAllEventsOnce()
+                val schools = sourceDb.schoolDao().getAllSchoolsOnce()
+                val classroomActivities = sourceDb.classroomActivityDao().getAllActivitiesOnce()
+                val webSubmissions = sourceDb.webSubmissionDao().getAllSubmissionsOnce()
+                val faceEmbeddings = sourceDb.studentFaceEmbeddingDao().getAllEmbeddingsSync()
 
-                // 3. Open or create encrypted SQLCipher database
+                // 3. Write to a temporary encrypted SQLCipher database first
+                val tempDbName = "${DatabaseMigrationEvaluator.ENCRYPTED_DB_NAME}.tmp"
+                deleteDbFiles(context, tempDbName)
+
                 System.loadLibrary("sqlcipher")
                 val passphrase = DatabaseSecurityHelper.getOrGeneratePassphrase(context)
                 val factory = SupportOpenHelperFactory(passphrase)
                 val targetDb = Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
-                    DatabaseMigrationEvaluator.ENCRYPTED_DB_NAME
+                    tempDbName
                 )
                 .openHelperFactory(factory)
                 .addMigrations(
@@ -151,8 +164,9 @@ class LegacyDatabaseMigrator @Inject constructor(
                 .build()
                 encryptedDb = targetDb
 
-                // 4. Copy all tables in a single atomic transaction
+                // 4. Copy all 20 tables in a single atomic transaction (respecting FK order)
                 targetDb.runInTransaction {
+                    if (schools.isNotEmpty()) targetDb.schoolDao().insertSchoolsSync(schools)
                     if (classrooms.isNotEmpty()) targetDb.classroomDao().insertClassroomsSync(classrooms)
                     if (students.isNotEmpty()) targetDb.studentDao().insertStudentsSync(students)
                     if (assignments.isNotEmpty()) targetDb.assignmentDao().insertAssignmentsSync(assignments)
@@ -161,33 +175,65 @@ class LegacyDatabaseMigrator @Inject constructor(
                     if (attendanceRecords.isNotEmpty()) targetDb.attendanceDao().insertAttendanceRecordsSync(attendanceRecords)
                     if (interventions.isNotEmpty()) targetDb.interventionDao().insertInterventionsSync(interventions)
                     if (lessonPlans.isNotEmpty()) targetDb.plannerDao().insertLessonPlansSync(lessonPlans)
+                    if (lessonPlanSessions.isNotEmpty()) targetDb.plannerDao().insertLessonPlanSessionsSync(lessonPlanSessions)
                     if (dailyLogs.isNotEmpty()) targetDb.plannerDao().insertDailyLogsSync(dailyLogs)
                     if (classSchedules.isNotEmpty()) targetDb.classScheduleDao().insertScheduleEntriesSync(classSchedules)
                     if (disciplineRecords.isNotEmpty()) targetDb.disciplineDao().insertDisciplineRecordsSync(disciplineRecords)
                     if (liveAssessments.isNotEmpty()) targetDb.liveAssessmentDao().insertAssessmentsSync(liveAssessments)
                     if (exams.isNotEmpty()) targetDb.examDao().insertExamsSync(exams)
                     if (examMarks.isNotEmpty()) targetDb.examDao().insertExamMarksSync(examMarks)
+                    if (academicEvents.isNotEmpty()) targetDb.academicEventDao().insertEventsSync(academicEvents)
+                    if (classroomActivities.isNotEmpty()) targetDb.classroomActivityDao().insertActivitiesSync(classroomActivities)
+                    if (webSubmissions.isNotEmpty()) targetDb.webSubmissionDao().insertSubmissionsSync(webSubmissions)
+                    if (faceEmbeddings.isNotEmpty()) targetDb.studentFaceEmbeddingDao().insertEmbeddingsSync(faceEmbeddings)
                 }
 
-                // 5. Verification sanity check
-                val encryptedClassroomCount = targetDb.classroomDao().getAllClassroomsOnce().size
-                val encryptedStudentCount = targetDb.studentDao().getAllStudentsOnce().size
-                if (encryptedClassroomCount < classrooms.size || encryptedStudentCount < students.size) {
-                    throw IllegalStateException(
-                        "Sanity check failed: Expected ${classrooms.size} classrooms and ${students.size} students, " +
-                        "found $encryptedClassroomCount classrooms and $encryptedStudentCount students."
-                    )
+                // 5. Verify row counts for every single table
+                val mismatches = mutableListOf<String>()
+                fun checkCount(table: String, expected: Int, actual: Int) {
+                    if (actual != expected) mismatches.add("$table: expected $expected, got $actual")
+                }
+                checkCount("schools", schools.size, targetDb.schoolDao().getAllSchoolsOnce().size)
+                checkCount("classrooms", classrooms.size, targetDb.classroomDao().getAllClassroomsIncludingArchived().size)
+                checkCount("students", students.size, targetDb.studentDao().getAllStudentsOnce().size)
+                checkCount("assignments", assignments.size, targetDb.assignmentDao().getAllAssignmentsOnce().size)
+                checkCount("submissions", submissions.size, targetDb.submissionDao().getAllSubmissionsOnce().size)
+                checkCount("homework_records", homeworkRecords.size, targetDb.homeworkRecordDao().getAllHomeworkRecordsOnce().size)
+                checkCount("attendance_records", attendanceRecords.size, targetDb.attendanceDao().getAllAttendanceRecordsOnce().size)
+                checkCount("interventions", interventions.size, targetDb.interventionDao().getAllInterventionsOnce().size)
+                checkCount("lesson_plans", lessonPlans.size, targetDb.plannerDao().getAllLessonPlansOnce().size)
+                checkCount("lesson_plan_sessions", lessonPlanSessions.size, targetDb.plannerDao().getAllLessonPlanSessionsOnce().size)
+                checkCount("daily_logs", dailyLogs.size, targetDb.plannerDao().getAllDailyLogsOnce().size)
+                checkCount("class_schedules", classSchedules.size, targetDb.classScheduleDao().getAllSchedulesOnce().size)
+                checkCount("discipline_records", disciplineRecords.size, targetDb.disciplineDao().getAllDisciplineRecordsOnce().size)
+                checkCount("live_assessments", liveAssessments.size, targetDb.liveAssessmentDao().getAllAssessmentsOnce().size)
+                checkCount("exams", exams.size, targetDb.examDao().getAllExamsOnce().size)
+                checkCount("exam_marks", examMarks.size, targetDb.examDao().getAllExamMarksOnce().size)
+                checkCount("academic_events", academicEvents.size, targetDb.academicEventDao().getAllEventsOnce().size)
+                checkCount("classroom_activities", classroomActivities.size, targetDb.classroomActivityDao().getAllActivitiesOnce().size)
+                checkCount("web_submissions", webSubmissions.size, targetDb.webSubmissionDao().getAllSubmissionsOnce().size)
+                checkCount("student_face_embeddings", faceEmbeddings.size, targetDb.studentFaceEmbeddingDao().getAllEmbeddingsSync().size)
+
+                if (mismatches.isNotEmpty()) {
+                    throw IllegalStateException("Sanity check failed: ${mismatches.joinToString("; ")}")
                 }
 
-                // Close databases cleanly before renaming legacy files
+                // Close databases cleanly before swapping files
                 try { sourceDb.close() } catch (_: Exception) {}
                 try { targetDb.close() } catch (_: Exception) {}
                 legacyDb = null
                 encryptedDb = null
 
-                // 6. Mark migration complete and remove plaintext legacy database files
+                // 6. Move verified temp DB into place
+                renameDbFiles(context, tempDbName, DatabaseMigrationEvaluator.ENCRYPTED_DB_NAME)
+
+                // 7. Keep the original legacy DB as .bak for at least one release for recovery
+                renameDbFiles(
+                    context,
+                    DatabaseMigrationEvaluator.LEGACY_DB_NAME,
+                    DatabaseMigrationEvaluator.LEGACY_BACKUP_DB_NAME
+                )
                 DatabaseSecurityHelper.setMigrationV1Completed(context, true)
-                deleteLegacyPlaintextDbFiles(context)
 
                 hasMigrationFailed = false
                 lastFailure = null
@@ -201,15 +247,8 @@ class LegacyDatabaseMigrator @Inject constructor(
                 val failure = MigrationResult.Failure(e, e.localizedMessage ?: "Unknown migration error")
                 lastFailure = failure
 
-                // On failure, clean up partial/corrupted encrypted database file to leave clean slate for retry
-                try {
-                    val encFile = context.getDatabasePath(DatabaseMigrationEvaluator.ENCRYPTED_DB_NAME)
-                    if (encFile.exists()) encFile.delete()
-                    listOf("-wal", "-shm", "-journal").forEach { suffix ->
-                        val extra = File(encFile.parentFile, "${DatabaseMigrationEvaluator.ENCRYPTED_DB_NAME}$suffix")
-                        if (extra.exists()) extra.delete()
-                    }
-                } catch (_: Exception) {}
+                // Clean up only the temp DB so any existing encrypted/legacy DB stays untouched
+                deleteDbFiles(context, "${DatabaseMigrationEvaluator.ENCRYPTED_DB_NAME}.tmp")
 
                 failure
             } finally {
@@ -258,7 +297,7 @@ class LegacyDatabaseMigrator @Inject constructor(
                 legacyDb = sourceDb
 
                 val backupData = DatabaseBackupData(
-                    classrooms = sourceDb.classroomDao().getAllClassroomsOnce(),
+                    classrooms = sourceDb.classroomDao().getAllClassroomsIncludingArchived(),
                     students = sourceDb.studentDao().getAllStudentsOnce(),
                     assignments = sourceDb.assignmentDao().getAllAssignmentsOnce(),
                     submissions = sourceDb.submissionDao().getAllSubmissionsOnce(),
@@ -266,12 +305,17 @@ class LegacyDatabaseMigrator @Inject constructor(
                     attendanceRecords = sourceDb.attendanceDao().getAllAttendanceRecordsOnce(),
                     interventions = sourceDb.interventionDao().getAllInterventionsOnce(),
                     lessonPlans = sourceDb.plannerDao().getAllLessonPlansOnce(),
+                    lessonPlanSessions = sourceDb.plannerDao().getAllLessonPlanSessionsOnce(),
                     dailyLogs = sourceDb.plannerDao().getAllDailyLogsOnce(),
                     classSchedules = sourceDb.classScheduleDao().getAllSchedulesOnce(),
                     disciplineRecords = sourceDb.disciplineDao().getAllDisciplineRecordsOnce(),
                     liveAssessments = sourceDb.liveAssessmentDao().getAllAssessmentsOnce(),
                     exams = sourceDb.examDao().getAllExamsOnce(),
-                    examMarks = sourceDb.examDao().getAllExamMarksOnce()
+                    examMarks = sourceDb.examDao().getAllExamMarksOnce(),
+                    academicEvents = sourceDb.academicEventDao().getAllEventsOnce(),
+                    schools = sourceDb.schoolDao().getAllSchoolsOnce(),
+                    classroomActivities = sourceDb.classroomActivityDao().getAllActivitiesOnce(),
+                    webSubmissions = sourceDb.webSubmissionDao().getAllSubmissionsOnce()
                 )
 
                 val moshi = Moshi.Builder().add(KotlinJsonAdapterFactory()).build()
@@ -291,21 +335,28 @@ class LegacyDatabaseMigrator @Inject constructor(
         }
     }
 
-    private fun deleteLegacyPlaintextDbFiles(ctx: Context) {
-        val dbFile = ctx.getDatabasePath(DatabaseMigrationEvaluator.LEGACY_DB_NAME)
-        val targets = listOf(
-            dbFile,
-            File(dbFile.parentFile, "${DatabaseMigrationEvaluator.LEGACY_DB_NAME}-wal"),
-            File(dbFile.parentFile, "${DatabaseMigrationEvaluator.LEGACY_DB_NAME}-shm"),
-            File(dbFile.parentFile, "${DatabaseMigrationEvaluator.LEGACY_DB_NAME}-journal"),
-            ctx.getDatabasePath(DatabaseMigrationEvaluator.LEGACY_BACKUP_DB_NAME),
-            File(dbFile.parentFile, "${DatabaseMigrationEvaluator.LEGACY_BACKUP_DB_NAME}-wal"),
-            File(dbFile.parentFile, "${DatabaseMigrationEvaluator.LEGACY_BACKUP_DB_NAME}-shm"),
-            File(dbFile.parentFile, "${DatabaseMigrationEvaluator.LEGACY_BACKUP_DB_NAME}-journal")
-        )
-        targets.forEach { file ->
-            if (file.exists()) {
-                runCatching { file.delete() }
+    private fun deleteDbFiles(ctx: Context, dbName: String) {
+        val dbFile = ctx.getDatabasePath(dbName)
+        listOf("", "-wal", "-shm", "-journal").forEach { suffix ->
+            val target = if (suffix.isEmpty()) dbFile else File(dbFile.parentFile, "$dbName$suffix")
+            if (target.exists()) {
+                runCatching { target.delete() }
+            }
+        }
+    }
+
+    private fun renameDbFiles(ctx: Context, fromName: String, toName: String) {
+        val fromMain = ctx.getDatabasePath(fromName)
+        val toMain = ctx.getDatabasePath(toName)
+        deleteDbFiles(ctx, toName)
+        listOf("", "-wal", "-shm", "-journal").forEach { suffix ->
+            val src = if (suffix.isEmpty()) fromMain else File(fromMain.parentFile, "$fromName$suffix")
+            val dst = if (suffix.isEmpty()) toMain else File(toMain.parentFile, "$toName$suffix")
+            if (src.exists()) {
+                if (!src.renameTo(dst)) {
+                    src.copyTo(dst, overwrite = true)
+                    src.delete()
+                }
             }
         }
     }

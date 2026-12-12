@@ -54,13 +54,18 @@ class MainActivity : FragmentActivity() {
             }
         )
 
+        val allowedAuthenticators = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        } else {
+            BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        }
+
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
             .setTitle("Unlock Classroom LMS")
             .setSubtitle("Authenticate to access student records and gradebook")
-            .setAllowedAuthenticators(
-                BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                BiometricManager.Authenticators.DEVICE_CREDENTIAL
-            )
+            .setAllowedAuthenticators(allowedAuthenticators)
             .build()
 
         biometricPrompt.authenticate(promptInfo)

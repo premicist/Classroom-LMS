@@ -179,7 +179,8 @@ object PdfReportExporter {
             document.finishPage(page)
 
             // Save and share
-            val file = File(context.cacheDir, "Portfolio_${s.name.replace(" ", "_")}.pdf")
+            val reportsDir = File(context.cacheDir, "reports").apply { mkdirs() }
+            val file = File(reportsDir, "Portfolio_${s.name.replace(" ", "_")}.pdf")
             FileOutputStream(file).use { out ->
                 document.writeTo(out)
             }

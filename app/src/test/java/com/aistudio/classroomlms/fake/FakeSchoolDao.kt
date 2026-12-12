@@ -23,6 +23,12 @@ class FakeSchoolDao : SchoolDao {
         schoolsFlow.update { it + schools }
     }
 
+    override fun insertSchoolSync(school: SchoolEntity): Long {
+        val inserted = school.copy(id = if (school.id == 0L) nextId++ else school.id)
+        schoolsFlow.update { it + inserted }
+        return inserted.id
+    }
+
     override suspend fun updateSchool(school: SchoolEntity) {
         schoolsFlow.update { list -> list.map { if (it.id == school.id) school else it } }
     }

@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.aistudio.classroomlms.data.entity.WebSubmissionEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -26,4 +27,12 @@ interface WebSubmissionDao {
 
     @Query("DELETE FROM web_submissions WHERE sourceType = :sourceType")
     suspend fun deleteBySourceType(sourceType: String)
+
+    @Transaction
+    suspend fun replaceBySourceType(sourceType: String, items: List<WebSubmissionEntity>) {
+        deleteBySourceType(sourceType)
+        if (items.isNotEmpty()) {
+            upsertAll(items)
+        }
+    }
 }

@@ -99,7 +99,16 @@ class SyncViewModel @Inject constructor(
     }
 
     fun downloadFromSheet(classroomId: Long) {
+        if (!SHEETS_DOWNLOAD_ENABLED) {
+            showToast("Sheets download is paused until v1.8.0 to prevent accidental data loss. Upload remains available.")
+            return
+        }
         runSheetAction(classroomId, isUpload = false)
+    }
+
+    companion object {
+        /** Disabled in 1.7.2 until safe two-way sync ships in 1.8.0. */
+        const val SHEETS_DOWNLOAD_ENABLED = false
     }
 
     fun uploadToSheet(classroomId: Long) {

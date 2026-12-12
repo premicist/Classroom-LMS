@@ -92,7 +92,7 @@ android {
     includeInBundle = true
   }
   lint {
-    abortOnError = false
+    abortOnError = true
     warningsAsErrors = false
     checkReleaseBuilds = false
   }
@@ -141,7 +141,7 @@ dependencies {
 
   // Firebase Messaging and Google Sign-In:
   implementation(libs.firebase.messaging)
-  implementation("com.google.android.gms:play-services-auth:21.0.0")
+  implementation(libs.play.services.auth)
   implementation(libs.androidx.credentials)
   implementation(libs.androidx.credentials.play.services)
   debugImplementation(libs.firebase.appcheck.debug)

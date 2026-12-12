@@ -10,6 +10,7 @@ object DatabaseSecurityHelper {
     const val PREFS_NAME = "db_secure_prefs"
     const val KEY_PASSPHRASE = "db_passphrase"
     const val KEY_MIGRATION_V1_DONE = "migration_unencrypted_to_encrypted_v1_done"
+    const val KEY_BAK_RECOVERY_V1_DONE = "bak_recovery_v1_done"
 
     private fun getSecurePrefs(context: Context) = EncryptedSharedPreferences.create(
         context,
@@ -47,6 +48,22 @@ object DatabaseSecurityHelper {
             getSecurePrefs(context).edit().putBoolean(KEY_MIGRATION_V1_DONE, completed).apply()
         } catch (_: Exception) {
             // Secure prefs update failure is non-fatal; legacy file rename serves as physical fallback
+        }
+    }
+
+    fun isBakRecoveryV1Completed(context: Context): Boolean {
+        return try {
+            getSecurePrefs(context).getBoolean(KEY_BAK_RECOVERY_V1_DONE, false)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun setBakRecoveryV1Completed(context: Context, completed: Boolean = true) {
+        try {
+            getSecurePrefs(context).edit().putBoolean(KEY_BAK_RECOVERY_V1_DONE, completed).apply()
+        } catch (_: Exception) {
+            // Non-fatal; recovery is idempotent and never overwrites newer records
         }
     }
 }

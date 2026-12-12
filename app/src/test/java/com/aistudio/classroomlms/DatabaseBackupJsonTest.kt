@@ -18,6 +18,7 @@ import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DatabaseBackupJsonTest {
@@ -150,5 +151,49 @@ class DatabaseBackupJsonTest {
 
         assertEquals(1, deserialized.examMarks.size)
         assertEquals(88.5, deserialized.examMarks[0].marksObtained ?: 0.0, 0.001)
+    }
+
+    @Test
+    fun testParseAndValidateRejectsEmptyObject() {
+        val result = DatabaseBackupData.parseAndValidate("{}")
+        assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun testParseAndValidateRejectsUnrelatedJson() {
+        val result = DatabaseBackupData.parseAndValidate("""{"hello":"world","items":[1,2,3]}""")
+        assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun testParseAndValidateRejectsWrongAppMarker() {
+        val json = """{"formatVersion":1,"appMarker":"com.other.app","classrooms":[],"students":[]}"""
+        val result = DatabaseBackupData.parseAndValidate(json)
+        assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun testParseAndValidateRejectsUnsupportedFormatVersion() {
+        val json = """{"formatVersion":999,"appMarker":"com.aistudio.classroomlms","classrooms":[],"students":[]}"""
+        val result = DatabaseBackupData.parseAndValidate(json)
+        assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun testParseAndValidateAcceptsLegacyBackupWithoutVersionOrMarker() {
+        val json = """{"classrooms":[],"students":[]}"""
+        val result = DatabaseBackupData.parseAndValidate(json)
+        assertTrue(result.isSuccess)
+    }
+
+    @Test
+    fun testParseAndValidateAcceptsCurrentVersionedBackup() {
+        val original = DatabaseBackupData()
+        val moshi = Moshi.Builder().add(KotlinJsonAdapterFactory()).build()
+        val json = moshi.adapter(DatabaseBackupData::class.java).toJson(original)
+        val result = DatabaseBackupData.parseAndValidate(json, moshi)
+        assertTrue(result.isSuccess)
+        assertEquals(DatabaseBackupData.CURRENT_FORMAT_VERSION, result.getOrThrow().formatVersion)
+        assertEquals(DatabaseBackupData.APP_MARKER, result.getOrThrow().appMarker)
     }
 }

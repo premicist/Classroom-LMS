@@ -23,6 +23,9 @@ interface SchoolDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insertSchoolsSync(schools: List<SchoolEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    fun insertSchoolSync(school: SchoolEntity): Long
+
     @Update
     suspend fun updateSchool(school: SchoolEntity)
 

@@ -5,12 +5,14 @@ import com.aistudio.classroomlms.data.entity.StudentEntity
 import com.aistudio.classroomlms.data.entity.WebSubmissionEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,7 +26,21 @@ class WebExamSyncRepository @Inject constructor(
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)
-        .followSslRedirects(true)
+        .followSslRedirects(false)
+        .addNetworkInterceptor { chain ->
+            val request = chain.request()
+            val response = chain.proceed(request)
+            // Block 307/308 cross-host redirects so token-bearing POST bodies are never forwarded elsewhere
+            if (response.code == 307 || response.code == 308) {
+                val location = response.header("Location")
+                val targetUrl = location?.let { request.url.resolve(it) }
+                if (targetUrl != null && !targetUrl.host.equals(request.url.host, ignoreCase = true)) {
+                    response.close()
+                    throw IOException("Blocked cross-host redirect (${response.code}) for token-bearing request")
+                }
+            }
+            response
+        }
         .build()
 
     private val jsonMediaType = "text/plain; charset=utf-8".toMediaType()
@@ -123,10 +139,7 @@ class WebExamSyncRepository @Inject constructor(
                     )
                 )
             }
-            webSubmissionDao.deleteBySourceType("PRACTICE")
-            if (entities.isNotEmpty()) {
-                webSubmissionDao.upsertAll(entities)
-            }
+            webSubmissionDao.replaceBySourceType("PRACTICE", entities)
             entities.size
         }
     }
@@ -170,10 +183,7 @@ class WebExamSyncRepository @Inject constructor(
                     )
                 )
             }
-            webSubmissionDao.deleteBySourceType("SCHEDULED")
-            if (entities.isNotEmpty()) {
-                webSubmissionDao.upsertAll(entities)
-            }
+            webSubmissionDao.replaceBySourceType("SCHEDULED", entities)
             entities.size
         }
     }
@@ -227,14 +237,19 @@ class WebExamSyncRepository @Inject constructor(
     }
 
     private fun executePost(url: String, jsonBody: String): JSONObject {
+        val parsedUrl = url.trim().toHttpUrlOrNull()
+            ?: throw IllegalArgumentException("Invalid Web App URL.")
+        require(parsedUrl.scheme.equals("https", ignoreCase = true)) {
+            "Web App URL must use HTTPS."
+        }
         val request = Request.Builder()
-            .url(url)
+            .url(parsedUrl)
             .post(jsonBody.toRequestBody(jsonMediaType))
             .build()
         client.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                error("HTTP ${response.code}: ${body.take(120)}")
+                error("HTTP ${response.code}: Request failed.")
             }
             return JSONObject(body)
         }
