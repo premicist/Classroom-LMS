@@ -1,4 +1,4 @@
-﻿package com.aistudio.classroomlms.ui.components
+package com.aistudio.classroomlms.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -88,7 +88,7 @@ fun GradeDistributionBarChart(
     // If totalStudents was provided but doesn't match the sum of grade bins, prefer the computed total
     // so the chart always reflects actual graded data rather than a stale class roster count.
     val effectiveTotal = if (totalStudents > 0 && totalStudents == computedTotal) totalStudents else computedTotal
-    // No students graded â†’ show nothing instead of misleading empty bars.
+    // No students graded -> show nothing instead of misleading empty bars.
     if (effectiveTotal == 0) return
 
     val maxCount = grades.maxOf { it.second }.coerceAtLeast(1)

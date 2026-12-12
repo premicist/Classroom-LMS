@@ -112,11 +112,11 @@ class ComposeUiFlowsTest {
             }
         }
 
-        composeTestRule.onAllNodesWithText("Grade 10 Science")[0].assertIsDisplayed()
+        composeTestRule.onNodeWithText("Grade 10 Science").assertIsDisplayed()
         composeTestRule.onNodeWithText("Physics • 10").assertIsDisplayed()
-        composeTestRule.onAllNodesWithText("Grade 10 Science")[0].performClick()
+        composeTestRule.onNodeWithText("Grade 10 Science").performClick()
         assertTrue(managedClicked)
-        composeTestRule.onNodeWithText("Grade 9 Math").performClick()
-        assertTrue(selectedClassroomId == nextClassroom.id)
+        // Quick-switch pill row is removed so other classrooms are not duplicated below the bar
+        assertTrue(composeTestRule.onAllNodesWithText("Grade 9 Math").fetchSemanticsNodes().isEmpty())
     }
 }

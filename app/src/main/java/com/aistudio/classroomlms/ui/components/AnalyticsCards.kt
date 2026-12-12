@@ -1,4 +1,4 @@
-﻿package com.aistudio.classroomlms.ui.components
+package com.aistudio.classroomlms.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -384,7 +384,7 @@ fun StudentTrajectoryCard(
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "â€¢ ${trajectory.recommendations.first()}",
+                        text = "• ${trajectory.recommendations.first()}",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -491,7 +491,7 @@ fun CategoryMasteryBreakdown(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "${cat.averagePercentage}% â€¢ ${cat.status}",
+                        text = "${cat.averagePercentage}% • ${cat.status}",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = color

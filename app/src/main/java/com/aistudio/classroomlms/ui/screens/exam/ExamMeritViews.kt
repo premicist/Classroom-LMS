@@ -1,4 +1,4 @@
-﻿package com.aistudio.classroomlms.ui.screens
+package com.aistudio.classroomlms.ui.screens
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
@@ -55,7 +55,6 @@ import com.aistudio.classroomlms.domain.merit.LeaderboardSummary
 import com.aistudio.classroomlms.domain.merit.StudentExamAggregate
 import com.aistudio.classroomlms.domain.merit.SubjectTopper
 import com.aistudio.classroomlms.ui.components.StudentSortControl
-import com.aistudio.classroomlms.ui.components.WebReviewTab
 import com.aistudio.classroomlms.ui.theme.statusSuccess
 import com.aistudio.classroomlms.ui.util.LocalWindowSizeCategory
 import com.aistudio.classroomlms.ui.util.StudentSortOrder
@@ -114,13 +113,13 @@ fun ToppersPodiumView(
                     ) {
                         Column {
                             Text(
-                                "ðŸ† Class Merit Podium",
+                                "🏆 Class Merit Podium",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Text(
-                                "${category.displayName} â€¢ ${summary.rankedStudents.size} Students Evaluated",
+                                "${category.displayName} • ${summary.rankedStudents.size} Students Evaluated",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                             )
@@ -164,7 +163,7 @@ fun ToppersPodiumView(
         if (summary.subjectToppers.isNotEmpty()) {
             item {
                 Text(
-                    "ðŸŒŸ Subject-Wise Toppers",
+                    "🌟 Subject-Wise Toppers",
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurface
@@ -186,7 +185,7 @@ fun ToppersPodiumView(
         // Full Merit Table
         item {
             Text(
-                "ðŸ“œ Complete Merit Roll",
+                "📜 Complete Merit Roll",
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp,
                 color = MaterialTheme.colorScheme.onSurface
@@ -204,9 +203,9 @@ fun ToppersPodiumView(
 @Composable
 fun PodiumCard(student: StudentExamAggregate, modifier: Modifier = Modifier) {
     val (badgeText, badgeColor, borderColor) = when (student.rank) {
-        1 -> Triple("ðŸ¥‡ 1st Rank", Color(0xFFFEF3C7), Color(0xFFD97706))
-        2 -> Triple("ðŸ¥ˆ 2nd Rank", Color(0xFFF1F5F9), Color(0xFF64748B))
-        3 -> Triple("ðŸ¥‰ 3rd Rank", Color(0xFFFFEDD5), Color(0xFFC2410C))
+        1 -> Triple("🥇 1st Rank", Color(0xFFFEF3C7), Color(0xFFD97706))
+        2 -> Triple("🥈 2nd Rank", Color(0xFFF1F5F9), Color(0xFF64748B))
+        3 -> Triple("🥉 3rd Rank", Color(0xFFFFEDD5), Color(0xFFC2410C))
         else -> Triple("#${student.rank}", Color.LightGray, Color.Gray)
     }
 
@@ -327,7 +326,7 @@ fun MeritRollRow(student: StudentExamAggregate) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(student.studentName, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 Text(
-                    "Roll: ${student.studentNumber} â€¢ Total: ${String.format(Locale.US, "%.1f", student.totalMarksObtained)} / ${student.totalFullMarks.toInt()}",
+                    "Roll: ${student.studentNumber} • Total: ${String.format(Locale.US, "%.1f", student.totalMarksObtained)} / ${student.totalFullMarks.toInt()}",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -341,7 +340,7 @@ fun MeritRollRow(student: StudentExamAggregate) {
                     color = if (student.isPassed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                 )
                 Text(
-                    "GPA ${String.format(Locale.US, "%.2f", student.gpa)} â€¢ ${student.letterGrade}",
+                    "GPA ${String.format(Locale.US, "%.2f", student.gpa)} • ${student.letterGrade}",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Class
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
@@ -59,6 +60,7 @@ fun ClassroomHeader(
     onManageClassrooms: () -> Unit,
     modifier: Modifier = Modifier,
     onHomeClick: (() -> Unit)? = null,
+    isClassesOpen: Boolean = false,
     collapsibleState: CollapsibleHeaderState? = null
 ) {
     Surface(
@@ -125,8 +127,8 @@ fun ClassroomHeader(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Icon(
-                                imageVector = Icons.Default.KeyboardArrowDown,
-                                contentDescription = "Switch class",
+                                imageVector = if (isClassesOpen) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                contentDescription = if (isClassesOpen) "Close classrooms" else "Open classrooms",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -178,39 +180,6 @@ fun ClassroomHeader(
                                 contentDescription = "Open navigation menu",
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Quick classroom pill selector row
-            if (classrooms.size > 1) {
-                Spacer(modifier = Modifier.height(4.dp))
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    items(classrooms) { cls ->
-                        val isSelected = cls.id == activeClassroom?.id
-                        val color = Color(cls.colorHex)
-                        
-                        Box(
-                            modifier = Modifier
-                                .heightIn(min = 30.dp)
-                                .clip(RoundedCornerShape(15.dp))
-                                .background(
-                                    if (isSelected) color else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                                )
-                                .clickable(onClickLabel = "Switch to ${cls.name}") { onSelectClassroom(cls) }
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = cls.name,
-                                fontSize = 11.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }

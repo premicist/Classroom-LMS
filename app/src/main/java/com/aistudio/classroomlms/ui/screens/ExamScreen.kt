@@ -55,7 +55,6 @@ import com.aistudio.classroomlms.domain.merit.LeaderboardSummary
 import com.aistudio.classroomlms.domain.merit.StudentExamAggregate
 import com.aistudio.classroomlms.domain.merit.SubjectTopper
 import com.aistudio.classroomlms.ui.components.StudentSortControl
-import com.aistudio.classroomlms.ui.components.WebReviewTab
 import com.aistudio.classroomlms.ui.theme.statusSuccess
 import com.aistudio.classroomlms.ui.util.LocalWindowSizeCategory
 import com.aistudio.classroomlms.ui.util.StudentSortOrder
@@ -113,8 +112,7 @@ fun ExamScreen(
             ExamHubTab.MARKS to "Marks & Papers",
             ExamHubTab.LEADERBOARD to "Toppers Podium",
             ExamHubTab.DATESHEET to "DateSheet Routine",
-            ExamHubTab.REPORTS to "Marksheets & Dispatch",
-            ExamHubTab.WEB_REVIEW to "Web Review"
+            ExamHubTab.REPORTS to "Marksheets & Dispatch"
         )
 
         ScrollableTabRow(
@@ -137,7 +135,6 @@ fun ExamScreen(
                                 ExamHubTab.LEADERBOARD -> Icon(Icons.Default.EmojiEvents, null, modifier = Modifier.size(14.dp), tint = Color(0xFFD97706))
                                 ExamHubTab.DATESHEET -> Icon(Icons.Default.CalendarToday, null, modifier = Modifier.size(14.dp))
                                 ExamHubTab.REPORTS -> Icon(Icons.Default.Assessment, null, modifier = Modifier.size(14.dp))
-                                ExamHubTab.WEB_REVIEW -> Icon(Icons.Default.Grade, null, modifier = Modifier.size(14.dp))
                             }
                             Text(
                                 text = label,
@@ -207,9 +204,6 @@ fun ExamScreen(
                     onSendWhatsApp = { agg -> examViewModel.sendWhatsAppReport(context, agg, classroomName) },
                     onSendSms = { agg -> examViewModel.sendSmsReport(context, agg, classroomName) }
                 )
-            }
-            ExamHubTab.WEB_REVIEW -> {
-                WebReviewTab()
             }
         }
     }
@@ -349,7 +343,7 @@ fun ExamDateSheetView(
             ) {
                 Column {
                     Text(
-                        "ðŸ“… ${category.displayName} DateSheet",
+                        "📅 ${category.displayName} DateSheet",
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp
                     )
@@ -406,7 +400,7 @@ fun ExamDateSheetView(
                         Text(exam.title, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         if (exam.topicOrChapter.isNotBlank()) {
                             Text(
-                                "ðŸ“– Syllabus: ${exam.topicOrChapter}",
+                                "📖 Syllabus: ${exam.topicOrChapter}",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 2,
@@ -414,7 +408,7 @@ fun ExamDateSheetView(
                             )
                         }
                         Text(
-                            "Full: ${exam.fullMarks.toInt()} â€¢ Pass: ${exam.passMarks.toInt()}",
+                            "Full: ${exam.fullMarks.toInt()} • Pass: ${exam.passMarks.toInt()}",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -455,7 +449,7 @@ fun TerminalMarksheetsView(
     ) {
         item {
             Text(
-                "ðŸ“‹ Terminal Marksheets & Parent Dispatch",
+                "📋 Terminal Marksheets & Parent Dispatch",
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp
             )
@@ -482,7 +476,7 @@ fun TerminalMarksheetsView(
                         Column {
                             Text(student.studentName, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             Text(
-                                "Roll: ${student.studentNumber} â€¢ Guardian: ${student.guardianContact.ifBlank { "N/A" }}",
+                                "Roll: ${student.studentNumber} • Guardian: ${student.guardianContact.ifBlank { "N/A" }}",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

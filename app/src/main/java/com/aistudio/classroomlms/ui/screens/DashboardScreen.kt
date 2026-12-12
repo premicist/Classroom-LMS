@@ -32,6 +32,8 @@ import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Grade
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
@@ -100,6 +102,8 @@ fun DashboardScreen(
     viewModel: ClassroomViewModel,
     modifier: Modifier = Modifier,
     onOpenHomework: () -> Unit = { viewModel.selectTab(LmsTab.ACADEMIC) },
+    onOpenExams: () -> Unit = { viewModel.selectTab(LmsTab.ACADEMIC) },
+    onOpenWebReview: () -> Unit = {},
     onOpenGamesHub: () -> Unit = {},
     gradingViewModel: GradingViewModel = hiltViewModel(),
     rosterViewModel: RosterViewModel = hiltViewModel(),
@@ -177,10 +181,16 @@ fun DashboardScreen(
             onClick = onOpenGamesHub
         ),
         ServicePortalTile(
-            title = "Classrooms",
-            icon = Icons.Default.School,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            onClick = { viewModel.selectTab(LmsTab.CLASSES) }
+            title = "Exams",
+            icon = Icons.Default.Quiz,
+            color = MaterialTheme.colorScheme.secondary,
+            onClick = onOpenExams
+        ),
+        ServicePortalTile(
+            title = "Web Review",
+            icon = Icons.Default.CloudSync,
+            color = MaterialTheme.colorScheme.statusInfo,
+            onClick = onOpenWebReview
         ),
         ServicePortalTile(
             title = "AI Insights",

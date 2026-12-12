@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
@@ -253,11 +254,18 @@ fun LmsMainScreen(
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var academicInitialSubTab by rememberSaveable { mutableIntStateOf(0) }
+    var lastNonClassesTab by rememberSaveable { mutableStateOf(LmsTab.DASHBOARD) }
+    LaunchedEffect(uiState.selectedTab) {
+        if (uiState.selectedTab != LmsTab.CLASSES) {
+            lastNonClassesTab = uiState.selectedTab
+        }
+    }
     var showLandingScreen by rememberSaveable { mutableStateOf(true) }
     var showSchoolSelector by rememberSaveable { mutableStateOf(true) }
     var isSchoolManagementOpen by rememberSaveable { mutableStateOf(false) }
     var isActivityHubOpen by rememberSaveable { mutableStateOf(false) }
     var isAcademicCalendarOpen by rememberSaveable { mutableStateOf(false) }
+    var isWebReviewOpen by rememberSaveable { mutableStateOf(false) }
 
     // Silently check for app updates once per process lifecycle
     LaunchedEffect(Unit) {
@@ -337,8 +345,11 @@ fun LmsMainScreen(
     val authManager = syncViewModel.authManager
 
     // Return to Launch Landing Screen when pressing Back from inside a class workspace
-    BackHandler(enabled = !showLandingScreen && !isAcademicCalendarOpen && !isSchoolManagementOpen && !isActivityHubOpen) {
+    BackHandler(enabled = !showLandingScreen && !isAcademicCalendarOpen && !isSchoolManagementOpen && !isActivityHubOpen && !isWebReviewOpen) {
         showLandingScreen = true
+    }
+    BackHandler(enabled = isWebReviewOpen) {
+        isWebReviewOpen = false
     }
     BackHandler(enabled = isSchoolManagementOpen) {
         isSchoolManagementOpen = false
@@ -628,6 +639,12 @@ fun LmsMainScreen(
                             }
                         )
                         DrawerNavItem(
+                            label = "Web Review",
+                            icon = Icons.Default.CloudSync,
+                            selected = isWebReviewOpen,
+                            onClick = { isWebReviewOpen = true }
+                        )
+                        DrawerNavItem(
                             label = "Class Games & Toolkit",
                             icon = Icons.Default.EmojiEvents,
                             selected = isActivityHubOpen,
@@ -748,8 +765,15 @@ fun LmsMainScreen(
                 classrooms = headerClassrooms,
                 onSelectClassroom = { viewModel.selectClassroom(it.id) },
                 onMenuClick = { scope.launch { drawerState.open() } },
-                onManageClassrooms = { viewModel.selectTab(LmsTab.CLASSES) },
+                onManageClassrooms = {
+                    if (uiState.selectedTab == LmsTab.CLASSES) {
+                        viewModel.selectTab(lastNonClassesTab)
+                    } else {
+                        viewModel.selectTab(LmsTab.CLASSES)
+                    }
+                },
                 onHomeClick = { showLandingScreen = true },
+                isClassesOpen = uiState.selectedTab == LmsTab.CLASSES,
                 collapsibleState = headerScrollState
             )
         },
@@ -761,7 +785,6 @@ fun LmsMainScreen(
                 val haptics = LocalHapticFeedback.current
                 val tabs = listOf(
                     Triple(LmsTab.DASHBOARD, Icons.Filled.Dashboard to Icons.Outlined.Dashboard, "Overview"),
-                    Triple(LmsTab.CLASSES, Icons.Filled.School to Icons.Filled.School, "Classes"),
                     Triple(LmsTab.ACADEMIC, Icons.AutoMirrored.Filled.Grading to Icons.AutoMirrored.Outlined.Grading, "Academic"),
                     Triple(LmsTab.STUDENTS, Icons.Filled.People to Icons.Outlined.People, "Students"),
                     Triple(LmsTab.ATTENDANCE, Icons.Filled.EventAvailable to Icons.Outlined.EventAvailable, "Attend")
@@ -843,6 +866,11 @@ fun LmsMainScreen(
                                 academicInitialSubTab = 3
                                 viewModel.selectTab(LmsTab.ACADEMIC)
                             },
+                            onOpenExams = {
+                                academicInitialSubTab = 1
+                                viewModel.selectTab(LmsTab.ACADEMIC)
+                            },
+                            onOpenWebReview = { isWebReviewOpen = true },
                             onOpenGamesHub = { isActivityHubOpen = true },
                             rosterViewModel = rosterViewModel,
                             studentSupportViewModel = studentSupportViewModel
@@ -943,6 +971,11 @@ fun LmsMainScreen(
             pendingRestoreUri = null
         }
     )
+            if (isWebReviewOpen) {
+                com.aistudio.classroomlms.ui.screens.WebReviewScreen(
+                    onBack = { isWebReviewOpen = false }
+                )
+            }
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier

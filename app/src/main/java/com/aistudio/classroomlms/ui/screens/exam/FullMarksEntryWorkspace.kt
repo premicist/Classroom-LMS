@@ -55,7 +55,6 @@ import com.aistudio.classroomlms.domain.merit.LeaderboardSummary
 import com.aistudio.classroomlms.domain.merit.StudentExamAggregate
 import com.aistudio.classroomlms.domain.merit.SubjectTopper
 import com.aistudio.classroomlms.ui.components.StudentSortControl
-import com.aistudio.classroomlms.ui.components.WebReviewTab
 import com.aistudio.classroomlms.ui.theme.statusSuccess
 import com.aistudio.classroomlms.ui.util.LocalWindowSizeCategory
 import com.aistudio.classroomlms.ui.util.StudentSortOrder
@@ -143,7 +142,7 @@ fun FullMarksEntryWorkspace(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${exam.category.displayName} â€¢ Full: ${exam.fullMarks.toInt()} â€¢ Pass: ${exam.passMarks.toInt()}",
+                                text = "${exam.category.displayName} • Full: ${exam.fullMarks.toInt()} • Pass: ${exam.passMarks.toInt()}",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1
@@ -478,8 +477,8 @@ fun FullMarksEntryStudentCard(
                         text = when {
                             isAbsent -> "ABSENT"
                             currentScore == null -> "PENDING"
-                            isPassed -> "PASS â€¢ $percentage%"
-                            else -> "FAIL â€¢ $percentage%"
+                            isPassed -> "PASS • $percentage%"
+                            else -> "FAIL • $percentage%"
                         },
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
