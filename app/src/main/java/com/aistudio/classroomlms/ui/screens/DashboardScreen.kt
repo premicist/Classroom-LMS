@@ -70,6 +70,7 @@ import com.aistudio.classroomlms.ui.components.QuickStatCard
 import com.aistudio.classroomlms.ui.components.DashboardSkeleton
 import com.aistudio.classroomlms.ui.components.EmptyState
 import com.aistudio.classroomlms.ui.components.StudentAvatar
+import com.aistudio.classroomlms.ui.components.tactilePress
 import com.aistudio.classroomlms.ui.theme.statusInfo
 import com.aistudio.classroomlms.ui.theme.statusSuccess
 import com.aistudio.classroomlms.ui.theme.statusWarning
@@ -678,11 +679,14 @@ private fun PortalTileCard(
 
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .clickable { tile.onClick() },
+            .tactilePress(pressedScale = 0.94f, onClick = tile.onClick),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 1.dp
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+        ),
+        shadowElevation = 2.dp
     ) {
         Column(
             modifier = Modifier
@@ -696,9 +700,9 @@ private fun PortalTileCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(if (isCompact) 38.dp else 42.dp)
-                    .clip(CircleShape)
-                    .background(tile.color.copy(alpha = 0.12f)),
+                    .size(if (isCompact) 40.dp else 44.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(tile.color.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

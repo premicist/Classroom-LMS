@@ -1,7 +1,12 @@
 package com.aistudio.classroomlms.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,9 +36,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aistudio.classroomlms.data.entity.ClassroomEntity
+import com.aistudio.classroomlms.ui.components.AnimatedEntrance
+import com.aistudio.classroomlms.ui.components.pressScale
 
 @Composable
 fun ClassesScreen(
@@ -49,31 +58,32 @@ fun ClassesScreen(
 ) {
     var classroomToArchive by remember { mutableStateOf<ClassroomEntity?>(null) }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Classes", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(
-                    "Create, switch, edit, or archive classes. Class records stay on this device.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            FilledTonalButton(onClick = onAddClassroom) {
-                Text("Add class")
+        item(key = "classes_header") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Classes", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Create, switch, edit, or archive classes. Class records stay on this device.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                FilledTonalButton(onClick = onAddClassroom) {
+                    Text("Add class")
+                }
             }
         }
-
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (classrooms.isEmpty()) {
                 item {
                     Text(
@@ -85,37 +95,57 @@ fun ClassesScreen(
             }
             items(classrooms, key = { it.id }) { classroom ->
                 val isActive = classroom.id == activeClassroomId
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { onSelectClassroom(classroom) },
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isActive) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surface
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(classroom.name, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "${classroom.subject} • ${classroom.gradeLevel} • ${classroom.roomNumber}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (isActive) {
-                                Text("Active class", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                val haptics = LocalHapticFeedback.current
+                val interactionSource = remember { MutableInteractionSource() }
+                val containerColor by animateColorAsState(
+                    targetValue = if (isActive) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surface,
+                    animationSpec = tween(durationMillis = 220),
+                    label = "classroomCardBg"
+                )
+                AnimatedEntrance {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .pressScale(interactionSource, pressedScale = 0.98f),
+                        interactionSource = interactionSource,
+                        onClick = {
+                            if (!isActive) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
-                        }
-                        if (isActive) {
-                            Icon(Icons.Default.Check, contentDescription = "Active class", tint = MaterialTheme.colorScheme.primary)
-                        }
-                        IconButton(onClick = { onEditClassroom(classroom) }) {
-                            Icon(Icons.Default.Edit, contentDescription = "Edit ${classroom.name}")
-                        }
-                        IconButton(onClick = { classroomToArchive = classroom }) {
-                            Icon(Icons.Default.Archive, contentDescription = "Archive ${classroom.name}")
+                            onSelectClassroom(classroom)
+                        },
+                        border = if (isActive) {
+                            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                        } else {
+                            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        },
+                        colors = CardDefaults.cardColors(containerColor = containerColor)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(classroom.name, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "${classroom.subject} • ${classroom.gradeLevel} • ${classroom.roomNumber}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (isActive) {
+                                    Text("Active class", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                            if (isActive) {
+                                Icon(Icons.Default.Check, contentDescription = "Active class", tint = MaterialTheme.colorScheme.primary)
+                            }
+                            IconButton(onClick = { onEditClassroom(classroom) }) {
+                                Icon(Icons.Default.Edit, contentDescription = "Edit ${classroom.name}")
+                            }
+                            IconButton(onClick = { classroomToArchive = classroom }) {
+                                Icon(Icons.Default.Archive, contentDescription = "Archive ${classroom.name}")
+                            }
                         }
                     }
                 }
@@ -149,7 +179,6 @@ fun ClassesScreen(
                 }
             }
         }
-    }
 
     classroomToArchive?.let { classroom ->
         AlertDialog(

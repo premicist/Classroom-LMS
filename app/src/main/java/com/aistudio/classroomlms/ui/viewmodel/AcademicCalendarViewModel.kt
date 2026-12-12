@@ -1,16 +1,21 @@
 package com.aistudio.classroomlms.ui.viewmodel
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aistudio.classroomlms.data.dao.AcademicEventDao
 import com.aistudio.classroomlms.data.entity.AcademicEventCategory
 import com.aistudio.classroomlms.data.entity.AcademicEventEntity
+import com.aistudio.classroomlms.data.repository.AcademicCalendarJsonCodec
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 data class AcademicCalendarUiState(
@@ -78,6 +83,60 @@ class AcademicCalendarViewModel @Inject constructor(
                 showToast("Event removed")
             } catch (e: Exception) {
                 showToast("Failed to delete event")
+            }
+        }
+    }
+
+    fun importCalendarJson(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val rawJson = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                        ?: throw IllegalStateException("Could not open selected file.")
+                }
+                val parsed = AcademicCalendarJsonCodec.decode(rawJson).getOrElse { error ->
+                    showToast("Import failed: ${error.message ?: "Invalid calendar file"}")
+                    return@launch
+                }
+                val added = withContext(Dispatchers.IO) {
+                    val existingKeys = academicEventDao.getAllEventsOnce()
+                        .map { Triple(it.title.trim(), it.startDate, it.endDate) }
+                        .toSet()
+                    val missing = parsed.filter {
+                        Triple(it.title.trim(), it.startDate, it.endDate) !in existingKeys
+                    }
+                    if (missing.isNotEmpty()) {
+                        academicEventDao.insertEventsSync(missing)
+                    }
+                    missing.size
+                }
+                val skipped = parsed.size - added
+                showToast(
+                    when {
+                        added > 0 && skipped > 0 -> "Imported $added event(s) ($skipped already existed)"
+                        added > 0 -> "Imported $added calendar event(s)"
+                        else -> "All ${parsed.size} event(s) are already in the calendar"
+                    }
+                )
+            } catch (e: Exception) {
+                showToast("Import failed: ${e.message ?: "Unknown error"}")
+            }
+        }
+    }
+
+    fun exportCalendarJson(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val count = withContext(Dispatchers.IO) {
+                    val events = academicEventDao.getAllEventsOnce()
+                    val json = AcademicCalendarJsonCodec.encode(events)
+                    context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(json) }
+                        ?: throw IllegalStateException("Could not write to selected file.")
+                    events.size
+                }
+                showToast("Exported $count calendar event(s)")
+            } catch (e: Exception) {
+                showToast("Export failed: ${e.message ?: "Unknown error"}")
             }
         }
     }

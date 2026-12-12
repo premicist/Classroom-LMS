@@ -224,4 +224,25 @@ object Migrations {
             )
         }
     }
+
+    val MIGRATION_14_15 = object : Migration(14, 15) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `student_face_embeddings` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `studentId` INTEGER NOT NULL,
+                    `embedding` BLOB NOT NULL,
+                    `sourceType` TEXT NOT NULL,
+                    `sourceHash` TEXT NOT NULL,
+                    `createdAt` INTEGER NOT NULL,
+                    FOREIGN KEY(`studentId`) REFERENCES `students`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_student_face_embeddings_studentId` ON `student_face_embeddings` (`studentId`)"
+            )
+        }
+    }
 }

@@ -4,18 +4,33 @@ import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.Grading
@@ -31,9 +46,11 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.AutoGraph
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.outlined.AutoGraph
@@ -64,9 +81,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import com.aistudio.classroomlms.ui.components.MojoMotion
+import com.aistudio.classroomlms.ui.components.mojoHeroGradient
+import com.aistudio.classroomlms.ui.components.rememberCollapsibleHeaderState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aistudio.classroomlms.data.entity.StudentEntity
@@ -392,216 +420,271 @@ fun LmsMainScreen(
     val windowSizeCategory = rememberWindowSizeCategory()
 
     CompositionLocalProvider(LocalWindowSizeCategory provides windowSizeCategory) {
+        val drawerHaptics = LocalHapticFeedback.current
         ModalNavigationDrawer(
             drawerState = drawerState,
             drawerContent = {
-            ModalDrawerSheet {
-                Spacer(Modifier.height(24.dp))
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
-                NavigationDrawerItem(
-                    label = { Text("Home (All Classes)") },
-                    selected = showLandingScreen && !isAcademicCalendarOpen && !isSchoolManagementOpen && !isActivityHubOpen,
-                    onClick = {
-                        scope.launch { drawerState.close() }
-                        isAcademicCalendarOpen = false
-                        isSchoolManagementOpen = false
-                        isActivityHubOpen = false
-                        showLandingScreen = true
-                    },
-                    icon = { Icon(Icons.Default.Home, contentDescription = "Home") },
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-
-                NavigationDrawerItem(
-                    label = { Text("Schools & Colleges") },
-                    selected = isSchoolManagementOpen,
-                    onClick = {
-                        scope.launch { drawerState.close() }
-                        isSchoolManagementOpen = true
-                    },
-                    icon = { Icon(Icons.Default.Apartment, contentDescription = "Schools & Colleges") },
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-
-                NavigationDrawerItem(
-                    label = { Text("Academic Year / Calendar") },
-                    selected = isAcademicCalendarOpen,
-                    onClick = {
-                        scope.launch { drawerState.close() }
-                        isAcademicCalendarOpen = true
-                    },
-                    icon = { Icon(Icons.Default.CalendarMonth, contentDescription = "Academic Calendar") },
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-
-                NavigationDrawerItem(
-                    label = { Text("Class Games & Toolkit") },
-                    selected = isActivityHubOpen,
-                    onClick = {
-                        scope.launch { drawerState.close() }
-                        isActivityHubOpen = true
-                    },
-                    icon = { Icon(Icons.Default.EmojiEvents, contentDescription = "Class Games & Toolkit") },
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-
-                NavigationDrawerItem(
-                    label = { Text("Manage Classes") },
-                    selected = false,
-                    onClick = { 
-                        scope.launch { drawerState.close() }
-                        showLandingScreen = false
-                        viewModel.selectTab(LmsTab.CLASSES)
-                    },
-                    icon = { Icon(Icons.Default.School, contentDescription = "Classes") },
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-
-                NavigationDrawerItem(
-                    label = { Text("Student Roster") },
-                    selected = !showLandingScreen && uiState.selectedTab == LmsTab.STUDENTS,
-                    onClick = { 
-                        scope.launch { drawerState.close() }
-                        showLandingScreen = false
-                        viewModel.selectTab(LmsTab.STUDENTS)
-                    },
-                    icon = { Icon(Icons.Default.People, contentDescription = "Student Roster") },
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-                
-                NavigationDrawerItem(
-                    label = { Text("Progress Analytics") },
-                    selected = !showLandingScreen && uiState.selectedTab == LmsTab.ANALYTICS,
-                    onClick = {
-                        scope.launch { drawerState.close() }
-                        showLandingScreen = false
-                        viewModel.selectTab(LmsTab.ANALYTICS)
-                    },
-                    icon = { Icon(Icons.Default.Assessment, contentDescription = "Progress Analytics") },
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-
-                NavigationDrawerItem(
-                    label = { Text("Examinations Hub") },
-                    selected = false,
-                    onClick = { 
-                        scope.launch { drawerState.close() }
-                        showLandingScreen = false
-                        academicInitialSubTab = 1
-                        viewModel.selectTab(LmsTab.ACADEMIC)
-                    },
-                    icon = { Icon(Icons.Default.Assessment, contentDescription = "Examinations Hub") },
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-
-                NavigationDrawerItem(
-                    label = { Text("Teacher Planner & Diary") },
-                    selected = false,
-                    onClick = { 
-                        scope.launch { drawerState.close() }
-                        viewModel.openPlanner()
-                    },
-                    icon = { Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = "Planner") },
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-
-                NavigationDrawerItem(
-                    label = { Text("Classroom Schedule") },
-                    selected = false,
-                    onClick = { 
-                        scope.launch { drawerState.close() }
-                        viewModel.openScheduleScreen()
-                    },
-                    icon = { Icon(Icons.Default.Schedule, contentDescription = "Classroom Schedule") },
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-
-                NavigationDrawerItem(
-                    label = { Text("Generate Reports") },
-                    selected = false,
-                    onClick = { 
-                        scope.launch { drawerState.close() }
-                        viewModel.openGenerateReportDialog()
-                    },
-                    icon = { Icon(Icons.Default.Assessment, contentDescription = "Generate Reports") },
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-
-                NavigationDrawerItem(
-                    label = { Text("Settings") },
-                    selected = uiState.isSettingsOpen,
-                    onClick = { 
-                        scope.launch { drawerState.close() }
-                        viewModel.openSettings()
-                    },
-                    icon = { Icon(Icons.Default.Settings, contentDescription = "Settings") },
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-
-                NavigationDrawerItem(
-                    label = { Text("Export Backup (JSON)") },
-                    selected = false,
-                    onClick = {
-                        scope.launch { drawerState.close() }
-                        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-                        exportBackupLauncher.launch("classroom_lms_backup_$stamp.json")
-                    },
-                    icon = { Icon(Icons.Default.CloudUpload, contentDescription = "Export Backup") },
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-
-                NavigationDrawerItem(
-                    label = { Text("Restore from Backup") },
-                    selected = false,
-                    onClick = {
-                        scope.launch { drawerState.close() }
-                        importBackupLauncher.launch(arrayOf("application/json", "*/*"))
-                    },
-                    icon = { Icon(Icons.Default.CloudDownload, contentDescription = "Restore Backup") },
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-
-                NavigationDrawerItem(
-                    label = { 
-                        Text(if (settingsUiState.isCheckingForUpdates) "Checking for Updates..." else "Check for Updates") 
-                    },
-                    selected = false,
-                    onClick = { 
-                        scope.launch { drawerState.close() }
-                        settingsViewModel.checkForUpdates(isManual = true)
-                    },
-                    icon = { Icon(Icons.Default.SystemUpdate, contentDescription = "Check for Updates") },
-                    modifier = Modifier.padding(horizontal = 12.dp)
-                )
-
-                Spacer(modifier = Modifier.weight(1f))
-                
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                ModalDrawerSheet(
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    modifier = Modifier.width(308.dp)
                 ) {
-                    Text(
-                        text = "Classroom LMS v${BuildConfig.VERSION_NAME}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                }
+                    val heroBrush = mojoHeroGradient()
+                    val teacherLabel = googleAccount?.displayName
+                        ?: googleAccount?.givenName
+                        ?: "Offline Teacher Mode"
+                    val teacherSub = googleAccount?.email
+                        ?: "Records stored on this device"
 
-                NavigationDrawerItem(
-                    label = { Text("Go Back") },
-                    selected = false,
-                    onClick = { scope.launch { drawerState.close() } },
-                    icon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Go Back") },
-                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 16.dp)
-                )
+                    @Composable
+                    fun DrawerSectionLabel(title: String) {
+                        Text(
+                            text = title.uppercase(Locale.US),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 24.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)
+                        )
+                    }
+
+                    @Composable
+                    fun DrawerNavItem(
+                        label: String,
+                        icon: ImageVector,
+                        selected: Boolean = false,
+                        onClick: () -> Unit
+                    ) {
+                        NavigationDrawerItem(
+                            label = {
+                                Text(
+                                    text = label,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            selected = selected,
+                            onClick = {
+                                drawerHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                scope.launch { drawerState.close() }
+                                onClick()
+                            },
+                            icon = { Icon(icon, contentDescription = label) },
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 1.dp)
+                        )
+                    }
+
+                    // Branded Hero Header
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(heroBrush)
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                            .padding(horizontal = 20.dp, vertical = 18.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color.White.copy(alpha = 0.2f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.School,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Classroom LMS",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White
+                                    )
+                                    Text(
+                                        text = teacherLabel,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color.White.copy(alpha = 0.9f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = teacherSub,
+                                        fontSize = 11.sp,
+                                        color = Color.White.copy(alpha = 0.72f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            uiState.activeClassroom?.let { activeCls ->
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = Color.White.copy(alpha = 0.16f)
+                                ) {
+                                    Text(
+                                        text = "Active: ${activeCls.name}",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Scrollable Grouped Items
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 6.dp)
+                    ) {
+                        DrawerSectionLabel("Workspace")
+                        DrawerNavItem(
+                            label = "Home (All Classes)",
+                            icon = Icons.Default.Home,
+                            selected = showLandingScreen && !isAcademicCalendarOpen && !isSchoolManagementOpen && !isActivityHubOpen,
+                            onClick = {
+                                isAcademicCalendarOpen = false
+                                isSchoolManagementOpen = false
+                                isActivityHubOpen = false
+                                showLandingScreen = true
+                            }
+                        )
+                        DrawerNavItem(
+                            label = "Schools & Colleges",
+                            icon = Icons.Default.Apartment,
+                            selected = isSchoolManagementOpen,
+                            onClick = { isSchoolManagementOpen = true }
+                        )
+                        DrawerNavItem(
+                            label = "Academic Year / Calendar",
+                            icon = Icons.Default.CalendarMonth,
+                            selected = isAcademicCalendarOpen,
+                            onClick = { isAcademicCalendarOpen = true }
+                        )
+                        DrawerNavItem(
+                            label = "Classroom Schedule",
+                            icon = Icons.Default.Schedule,
+                            selected = uiState.isScheduleScreenOpen,
+                            onClick = { viewModel.openScheduleScreen() }
+                        )
+                        DrawerNavItem(
+                            label = "Teacher Planner & Diary",
+                            icon = Icons.AutoMirrored.Filled.MenuBook,
+                            selected = uiState.isPlannerOpen,
+                            onClick = { viewModel.openPlanner() }
+                        )
+
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                        DrawerSectionLabel("Classroom & Insights")
+                        DrawerNavItem(
+                            label = "Manage Classes",
+                            icon = Icons.Default.School,
+                            selected = !showLandingScreen && uiState.selectedTab == LmsTab.CLASSES,
+                            onClick = {
+                                showLandingScreen = false
+                                viewModel.selectTab(LmsTab.CLASSES)
+                            }
+                        )
+                        DrawerNavItem(
+                            label = "Student Roster",
+                            icon = Icons.Default.People,
+                            selected = !showLandingScreen && uiState.selectedTab == LmsTab.STUDENTS,
+                            onClick = {
+                                showLandingScreen = false
+                                viewModel.selectTab(LmsTab.STUDENTS)
+                            }
+                        )
+                        DrawerNavItem(
+                            label = "Progress Analytics",
+                            icon = Icons.Default.AutoGraph,
+                            selected = !showLandingScreen && uiState.selectedTab == LmsTab.ANALYTICS,
+                            onClick = {
+                                showLandingScreen = false
+                                viewModel.selectTab(LmsTab.ANALYTICS)
+                            }
+                        )
+                        DrawerNavItem(
+                            label = "Examinations Hub",
+                            icon = Icons.Default.Quiz,
+                            selected = !showLandingScreen && uiState.selectedTab == LmsTab.ACADEMIC && academicInitialSubTab == 1,
+                            onClick = {
+                                showLandingScreen = false
+                                academicInitialSubTab = 1
+                                viewModel.selectTab(LmsTab.ACADEMIC)
+                            }
+                        )
+                        DrawerNavItem(
+                            label = "Class Games & Toolkit",
+                            icon = Icons.Default.EmojiEvents,
+                            selected = isActivityHubOpen,
+                            onClick = { isActivityHubOpen = true }
+                        )
+                        DrawerNavItem(
+                            label = "Generate Reports",
+                            icon = Icons.Default.Description,
+                            onClick = { viewModel.openGenerateReportDialog() }
+                        )
+
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                        DrawerSectionLabel("System & Data")
+                        DrawerNavItem(
+                            label = "Settings",
+                            icon = Icons.Default.Settings,
+                            selected = uiState.isSettingsOpen,
+                            onClick = { viewModel.openSettings() }
+                        )
+                        DrawerNavItem(
+                            label = "Export Backup (JSON)",
+                            icon = Icons.Default.CloudUpload,
+                            onClick = {
+                                val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                                exportBackupLauncher.launch("classroom_lms_backup_$stamp.json")
+                            }
+                        )
+                        DrawerNavItem(
+                            label = "Restore from Backup",
+                            icon = Icons.Default.CloudDownload,
+                            onClick = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) }
+                        )
+                        DrawerNavItem(
+                            label = if (settingsUiState.isCheckingForUpdates) "Checking for Updates..." else "Check for Updates",
+                            icon = Icons.Default.SystemUpdate,
+                            onClick = { settingsViewModel.checkForUpdates(isManual = true) }
+                        )
+                    }
+
+                    // Slim Version Footer
+                    HorizontalDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Classroom LMS v${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
-        }
-    ) {
+        ) {
         Box(modifier = Modifier.fillMaxSize()) {
         if (showLandingScreen) {
             if (showSchoolSelector && schoolUiState.schools.isNotEmpty()) {
@@ -635,8 +718,14 @@ fun LmsMainScreen(
                 )
             }
         } else {
+        val headerScrollState = rememberCollapsibleHeaderState()
+        LaunchedEffect(uiState.selectedTab) {
+            headerScrollState.expand()
+        }
         Scaffold(
-            modifier = modifier.fillMaxSize(),
+            modifier = modifier
+                .fillMaxSize()
+                .nestedScroll(headerScrollState.nestedScrollConnection),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             val headerClassrooms = remember(uiState.classrooms, schoolUiState.selectedSchoolFilterId, uiState.activeClassroom) {
@@ -659,7 +748,8 @@ fun LmsMainScreen(
                 onSelectClassroom = { viewModel.selectClassroom(it.id) },
                 onMenuClick = { scope.launch { drawerState.open() } },
                 onManageClassrooms = { viewModel.selectTab(LmsTab.CLASSES) },
-                onHomeClick = { showLandingScreen = true }
+                onHomeClick = { showLandingScreen = true },
+                collapsibleState = headerScrollState
             )
         },
         bottomBar = {
@@ -667,6 +757,7 @@ fun LmsMainScreen(
                 containerColor = MaterialTheme.colorScheme.surface,
                 tonalElevation = 6.dp
             ) {
+                val haptics = LocalHapticFeedback.current
                 val tabs = listOf(
                     Triple(LmsTab.DASHBOARD, Icons.Filled.Dashboard to Icons.Outlined.Dashboard, "Overview"),
                     Triple(LmsTab.CLASSES, Icons.Filled.School to Icons.Filled.School, "Classes"),
@@ -681,7 +772,12 @@ fun LmsMainScreen(
 
                     NavigationBarItem(
                         selected = isSelected,
-                        onClick = { viewModel.selectTab(tab) },
+                        onClick = {
+                            if (!isSelected) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                viewModel.selectTab(tab)
+                            }
+                        },
                         icon = {
                             Icon(
                                 imageVector = if (isSelected) filledIcon else outlinedIcon,
@@ -719,50 +815,70 @@ fun LmsMainScreen(
                     CircularProgressIndicator()
                 }
             } else {
-                when (uiState.selectedTab) {
-                    LmsTab.DASHBOARD -> DashboardScreen(
-                        uiState = uiState,
-                        viewModel = viewModel,
-                        onOpenHomework = {
-                            academicInitialSubTab = 3
-                            viewModel.selectTab(LmsTab.ACADEMIC)
-                        },
-                        onOpenGamesHub = { isActivityHubOpen = true },
-                        rosterViewModel = rosterViewModel,
-                        studentSupportViewModel = studentSupportViewModel
-                    )
-                    LmsTab.CLASSES -> ClassesScreen(
-                        classrooms = uiState.classrooms,
-                        archivedClassrooms = rosterUiState.archivedClassrooms,
-                        activeClassroomId = uiState.activeClassroom?.id,
-                        onSelectClassroom = { viewModel.selectClassroom(it.id) },
-                        onAddClassroom = { rosterViewModel.openAddClassroom() },
-                        onEditClassroom = { rosterViewModel.openEditClassroom(it) },
-                        onArchiveClassroom = {
-                            rosterViewModel.archiveClassroom(it, uiState.activeClassroom?.id)
-                        },
-                        onRestoreClassroom = { rosterViewModel.restoreClassroom(it) }
-                    )
-                    LmsTab.ANALYTICS -> AnalyticsScreen(
-                        uiState = uiState,
-                        viewModel = viewModel,
-                        studentSupportViewModel = studentSupportViewModel
-                    )
-                    LmsTab.STUDENTS -> com.aistudio.classroomlms.ui.screens.StudentDirectoryScreen(
-                        uiState = uiState,
-                        viewModel = viewModel,
-                        rosterViewModel = rosterViewModel,
-                        studentSupportViewModel = studentSupportViewModel
-                    )
-                    LmsTab.ACADEMIC -> AcademicWorkScreen(
-                        uiState = uiState,
-                        viewModel = viewModel,
-                        initialSubTab = academicInitialSubTab,
-                        rosterViewModel = rosterViewModel,
-                        selectedSubTabOverride = academicInitialSubTab,
-                        onSubTabChange = { academicInitialSubTab = it }
-                    )
-                    LmsTab.ATTENDANCE -> AttendanceScreen(uiState = uiState, viewModel = viewModel)
+                AnimatedContent(
+                    targetState = uiState.selectedTab,
+                    transitionSpec = {
+                        val direction = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                        val animSpec = tween<IntOffset>(
+                            durationMillis = MojoMotion.TabTransitionMs,
+                            easing = FastOutSlowInEasing
+                        )
+                        val fadeSpec = tween<Float>(
+                            durationMillis = MojoMotion.TabTransitionMs,
+                            easing = FastOutSlowInEasing
+                        )
+                        (fadeIn(fadeSpec) + slideInHorizontally(animSpec) { (it * 0.06f * direction).toInt() })
+                            .togetherWith(
+                                fadeOut(tween(140)) + slideOutHorizontally(animSpec) { -(it * 0.05f * direction).toInt() }
+                            )
+                    },
+                    label = "mainTabTransition"
+                ) { activeTab ->
+                    when (activeTab) {
+                        LmsTab.DASHBOARD -> DashboardScreen(
+                            uiState = uiState,
+                            viewModel = viewModel,
+                            onOpenHomework = {
+                                academicInitialSubTab = 3
+                                viewModel.selectTab(LmsTab.ACADEMIC)
+                            },
+                            onOpenGamesHub = { isActivityHubOpen = true },
+                            rosterViewModel = rosterViewModel,
+                            studentSupportViewModel = studentSupportViewModel
+                        )
+                        LmsTab.CLASSES -> ClassesScreen(
+                            classrooms = uiState.classrooms,
+                            archivedClassrooms = rosterUiState.archivedClassrooms,
+                            activeClassroomId = uiState.activeClassroom?.id,
+                            onSelectClassroom = { viewModel.selectClassroom(it.id) },
+                            onAddClassroom = { rosterViewModel.openAddClassroom() },
+                            onEditClassroom = { rosterViewModel.openEditClassroom(it) },
+                            onArchiveClassroom = {
+                                rosterViewModel.archiveClassroom(it, uiState.activeClassroom?.id)
+                            },
+                            onRestoreClassroom = { rosterViewModel.restoreClassroom(it) }
+                        )
+                        LmsTab.ANALYTICS -> AnalyticsScreen(
+                            uiState = uiState,
+                            viewModel = viewModel,
+                            studentSupportViewModel = studentSupportViewModel
+                        )
+                        LmsTab.STUDENTS -> com.aistudio.classroomlms.ui.screens.StudentDirectoryScreen(
+                            uiState = uiState,
+                            viewModel = viewModel,
+                            rosterViewModel = rosterViewModel,
+                            studentSupportViewModel = studentSupportViewModel
+                        )
+                        LmsTab.ACADEMIC -> AcademicWorkScreen(
+                            uiState = uiState,
+                            viewModel = viewModel,
+                            initialSubTab = academicInitialSubTab,
+                            rosterViewModel = rosterViewModel,
+                            selectedSubTabOverride = academicInitialSubTab,
+                            onSubTabChange = { academicInitialSubTab = it }
+                        )
+                        LmsTab.ATTENDANCE -> AttendanceScreen(uiState = uiState, viewModel = viewModel)
+                    }
                 }
             }
         }

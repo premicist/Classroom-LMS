@@ -19,6 +19,7 @@ import com.aistudio.classroomlms.data.dao.InterventionDao
 import com.aistudio.classroomlms.data.dao.LiveAssessmentDao
 import com.aistudio.classroomlms.data.dao.PlannerDao
 import com.aistudio.classroomlms.data.dao.StudentDao
+import com.aistudio.classroomlms.data.dao.StudentFaceEmbeddingDao
 import com.aistudio.classroomlms.data.dao.SubmissionDao
 import com.aistudio.classroomlms.data.dao.WebSubmissionDao
 import com.aistudio.classroomlms.data.entity.AcademicEventEntity
@@ -38,6 +39,7 @@ import com.aistudio.classroomlms.data.entity.LessonPlanEntity
 import com.aistudio.classroomlms.data.entity.LessonPlanSessionEntity
 import com.aistudio.classroomlms.data.entity.LiveAssessmentEntity
 import com.aistudio.classroomlms.data.entity.StudentEntity
+import com.aistudio.classroomlms.data.entity.StudentFaceEmbeddingEntity
 import com.aistudio.classroomlms.data.entity.SubmissionEntity
 import com.aistudio.classroomlms.data.entity.WebSubmissionEntity
 import net.sqlcipher.database.SupportFactory
@@ -62,9 +64,10 @@ import net.sqlcipher.database.SupportFactory
         AcademicEventEntity::class,
         SchoolEntity::class,
         ClassroomActivityEntity::class,
-        WebSubmissionEntity::class
+        WebSubmissionEntity::class,
+        StudentFaceEmbeddingEntity::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -85,6 +88,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun schoolDao(): SchoolDao
     abstract fun classroomActivityDao(): ClassroomActivityDao
     abstract fun webSubmissionDao(): WebSubmissionDao
+    abstract fun studentFaceEmbeddingDao(): StudentFaceEmbeddingDao
 
     companion object {
         @Volatile
@@ -115,7 +119,8 @@ abstract class AppDatabase : RoomDatabase() {
                         Migrations.MIGRATION_10_11,
                         Migrations.MIGRATION_11_12,
                         Migrations.MIGRATION_12_13,
-                        Migrations.MIGRATION_13_14
+                        Migrations.MIGRATION_13_14,
+                        Migrations.MIGRATION_14_15
                     )
 
                     if (BuildConfig.DEBUG) {

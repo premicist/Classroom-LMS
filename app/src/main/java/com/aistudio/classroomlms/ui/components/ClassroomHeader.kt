@@ -47,6 +47,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aistudio.classroomlms.data.entity.ClassroomEntity
+import com.aistudio.classroomlms.ui.components.CollapsibleHeaderState
+import com.aistudio.classroomlms.ui.components.collapsibleHeader
 
 @Composable
 fun ClassroomHeader(
@@ -56,7 +58,8 @@ fun ClassroomHeader(
     onMenuClick: () -> Unit,
     onManageClassrooms: () -> Unit,
     modifier: Modifier = Modifier,
-    onHomeClick: (() -> Unit)? = null
+    onHomeClick: (() -> Unit)? = null,
+    collapsibleState: CollapsibleHeaderState? = null
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -71,8 +74,15 @@ fun ClassroomHeader(
                 // status bar for the edge-to-edge look; only this inner content
                 // gets padded down so nothing sits underneath the system icons.
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = 14.dp, vertical = 6.dp)
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .let { base ->
+                        if (collapsibleState != null) base.collapsibleHeader(collapsibleState) else base
+                    }
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+            ) {
             // Top Row: Active Class & Switcher Trigger
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -205,6 +215,7 @@ fun ClassroomHeader(
                         }
                     }
                 }
+            }
             }
         }
     }

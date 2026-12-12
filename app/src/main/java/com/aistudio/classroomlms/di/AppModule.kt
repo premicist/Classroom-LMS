@@ -11,6 +11,7 @@ import com.aistudio.classroomlms.data.dao.ExamDao
 import com.aistudio.classroomlms.data.dao.HomeworkRecordDao
 import com.aistudio.classroomlms.data.dao.PlannerDao
 import com.aistudio.classroomlms.data.dao.StudentDao
+import com.aistudio.classroomlms.data.dao.StudentFaceEmbeddingDao
 import com.aistudio.classroomlms.data.dao.SubmissionDao
 import com.aistudio.classroomlms.data.dao.WebSubmissionDao
 import com.aistudio.classroomlms.data.database.AppDatabase
@@ -66,6 +67,11 @@ object AppModule {
     @Provides
     fun provideStudentDao(database: AppDatabase): StudentDao {
         return database.studentDao()
+    }
+
+    @Provides
+    fun provideStudentFaceEmbeddingDao(database: AppDatabase): StudentFaceEmbeddingDao {
+        return database.studentFaceEmbeddingDao()
     }
 
     @Provides

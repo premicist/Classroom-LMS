@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.EventAvailable
+import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Star
@@ -116,6 +117,18 @@ fun AttendanceScreen(
     }
 
     var selectedDate by remember { mutableStateOf(todayStr) }
+    var showFaceScanner by remember { mutableStateOf(false) }
+
+    if (showFaceScanner && uiState.activeClassroom != null) {
+        val activeClassroom = uiState.activeClassroom!!
+        FaceAttendanceScreen(
+            classroomId = activeClassroom.id,
+            classroomName = activeClassroom.name,
+            selectedDate = selectedDate,
+            onBack = { showFaceScanner = false }
+        )
+        return
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         // Tab Header
@@ -146,7 +159,8 @@ fun AttendanceScreen(
                 selectedDate = selectedDate,
                 todayStr = todayStr,
                 yesterdayStr = yesterdayStr,
-                onDateSelected = { selectedDate = it }
+                onDateSelected = { selectedDate = it },
+                onOpenFaceScanner = { showFaceScanner = true }
             )
         } else {
             // --- AUTOMATED ATTENDANCE REPORTS VIEW ---
@@ -170,7 +184,8 @@ private fun DailyAttendanceCheckInView(
     selectedDate: String,
     todayStr: String,
     yesterdayStr: String,
-    onDateSelected: (String) -> Unit
+    onDateSelected: (String) -> Unit,
+    onOpenFaceScanner: () -> Unit
 ) {
     var showDatePicker by remember { mutableStateOf(false) }
     val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
@@ -248,6 +263,25 @@ private fun DailyAttendanceCheckInView(
         contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(if (isCompact) 10.dp else 14.dp)
     ) {
+        // Optional Face-Scan Auto Attendance Trigger (additive alongside manual attendance)
+        if (uiState.activeClassroom != null && allStudents.isNotEmpty()) {
+            item {
+                OutlinedButton(
+                    onClick = onOpenFaceScanner,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Face,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Scan Faces (Auto-Mark Present)", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
         // Date & Summary Card
         item {
             Card(
