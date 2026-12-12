@@ -34,6 +34,13 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
 
+      # 1b. Decode google-services.json from GitHub Secrets if configured
+      - name: Decode google-services.json
+        if: env.GOOGLE_SERVICES_JSON != ''
+        run: printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+
       # 2. Build Signed Release APK (direct flavor — self-update enabled)
       - name: Build Release APK
         env:
@@ -46,7 +53,7 @@ jobs:
       - name: Generate Checksum
         id: checksum
         run: |
-          APK_PATH="app/build/outputs/apk/direct/release/app-release.apk"
+          APK_PATH="app/build/outputs/apk/direct/release/app-direct-release.apk"
           if [ -f "$APK_PATH" ]; then
             SHA256=$(sha256sum "$APK_PATH" | awk '{print $1}')
             echo "sha256=$SHA256" >> $GITHUB_OUTPUT
@@ -62,7 +69,7 @@ jobs:
         id: create_release
         uses: softprops/action-gh-release@v2
         with:
-          files: app/build/outputs/apk/direct/release/app-release.apk
+          files: app/build/outputs/apk/direct/release/app-direct-release.apk
           name: Classroom LMS ${{ github.ref_name }}
           body: |
             Automated release for Classroom LMS version ${{ github.ref_name }}.
@@ -79,7 +86,7 @@ jobs:
         with:
           appId: ${{ secrets.FIREBASE_APP_ID }}
           token: ${{ secrets.FIREBASE_TOKEN }}
-          file: app/build/outputs/apk/direct/release/app-release.apk
+          file: app/build/outputs/apk/direct/release/app-direct-release.apk
           groups: "testers"
           releaseNotes: "New update available via Firebase App Distribution."
         env:
