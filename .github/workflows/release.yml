@@ -41,10 +41,15 @@ jobs:
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
 
+      - name: Verify Keystore
+        env:
+          KEYSTORE_PATH: ${{ steps.write_file.outputs.filePath }}
+        run: test -s "$KEYSTORE_PATH" || { echo "Keystore file missing at $KEYSTORE_PATH"; exit 1; }
+
       # 2. Build Signed Release APK (direct flavor — self-update enabled)
       - name: Build Release APK
         env:
-          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          KEYSTORE_PATH: ${{ steps.write_file.outputs.filePath }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew assembleDirectRelease
