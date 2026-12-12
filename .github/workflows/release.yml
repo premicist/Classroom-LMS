@@ -34,25 +34,26 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
 
-      # 2. Build Signed Release APK
+      # 2. Build Signed Release APK (direct flavor — self-update enabled)
       - name: Build Release APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew assembleRelease
+        run: ./gradlew assembleDirectRelease
 
       # 3. Calculate SHA-256 for In-App Verification
       - name: Generate Checksum
         id: checksum
         run: |
-          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          APK_PATH="app/build/outputs/apk/direct/release/app-release.apk"
           if [ -f "$APK_PATH" ]; then
             SHA256=$(sha256sum "$APK_PATH" | awk '{print $1}')
             echo "sha256=$SHA256" >> $GITHUB_OUTPUT
             echo "Built APK SHA-256: $SHA256"
           else
             echo "❌ Release APK not found at $APK_PATH"
+            ls -R app/build/outputs/apk 2>/dev/null || true
             exit 1
           fi
 
@@ -61,7 +62,7 @@ jobs:
         id: create_release
         uses: softprops/action-gh-release@v2
         with:
-          files: app/build/outputs/apk/release/app-release.apk
+          files: app/build/outputs/apk/direct/release/app-release.apk
           name: Classroom LMS ${{ github.ref_name }}
           body: |
             Automated release for Classroom LMS version ${{ github.ref_name }}.
@@ -78,7 +79,7 @@ jobs:
         with:
           appId: ${{ secrets.FIREBASE_APP_ID }}
           token: ${{ secrets.FIREBASE_TOKEN }}
-          file: app/build/outputs/apk/release/app-release.apk
+          file: app/build/outputs/apk/direct/release/app-release.apk
           groups: "testers"
           releaseNotes: "New update available via Firebase App Distribution."
         env:
