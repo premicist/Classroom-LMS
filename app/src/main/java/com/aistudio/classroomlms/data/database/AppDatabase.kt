@@ -67,7 +67,7 @@ import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
         WebSubmissionEntity::class,
         StudentFaceEmbeddingEntity::class
     ],
-    version = 16,
+    version = 17,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -122,7 +122,8 @@ abstract class AppDatabase : RoomDatabase() {
                         Migrations.MIGRATION_12_13,
                         Migrations.MIGRATION_13_14,
                         Migrations.MIGRATION_14_15,
-                        Migrations.MIGRATION_15_16
+                        Migrations.MIGRATION_15_16,
+                        Migrations.MIGRATION_16_17
                     )
 
                     if (BuildConfig.DEBUG) {

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.aistudio.classroomlms.data.dao.AttendanceDao
 import com.aistudio.classroomlms.data.dao.StudentDao
 import com.aistudio.classroomlms.data.dao.StudentFaceEmbeddingDao
+import com.aistudio.classroomlms.data.database.PreferencesManager
 import com.aistudio.classroomlms.data.entity.AttendanceRecordEntity
 import com.aistudio.classroomlms.data.entity.AttendanceStatus
 import com.aistudio.classroomlms.data.entity.StudentEntity
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
@@ -52,6 +54,13 @@ data class LastAutoMark(
     val timestampMs: Long
 )
 
+data class PendingAttendanceOverride(
+    val studentId: Long,
+    val studentName: String,
+    val existingRecord: AttendanceRecordEntity,
+    val timestampMs: Long
+)
+
 data class FaceAttendanceUiState(
     val isModelAvailable: Boolean = true,
     val isEnrolling: Boolean = false,
@@ -65,6 +74,7 @@ data class FaceAttendanceUiState(
     val frameHeight: Int = 1,
     val overlayFaces: List<FaceOverlayBox> = emptyList(),
     val lastAutoMark: LastAutoMark? = null,
+    val pendingOverrideConfirmation: PendingAttendanceOverride? = null,
     val autoMarkEventCounter: Int = 0,
     val statusMessage: String? = null
 )
@@ -75,7 +85,8 @@ class FaceAttendanceViewModel @Inject constructor(
     private val attendanceDao: AttendanceDao,
     private val embeddingDao: StudentFaceEmbeddingDao,
     private val embeddingEngine: FaceEmbeddingEngine,
-    private val enrollmentRepository: FaceEnrollmentRepository
+    private val enrollmentRepository: FaceEnrollmentRepository,
+    private val preferencesManager: PreferencesManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FaceAttendanceUiState())
@@ -137,7 +148,16 @@ class FaceAttendanceViewModel @Inject constructor(
         }
 
         if (modelOk) {
-            syncPortraits()
+            viewModelScope.launch(Dispatchers.IO) {
+                val clearedByUser = preferencesManager.faceTemplatesClearedFlow.first()
+                if (!clearedByUser) {
+                    syncPortraits()
+                } else {
+                    _uiState.update {
+                        it.copy(statusMessage = "Face templates were deleted. Tap Sync to re-enroll from student photos.")
+                    }
+                }
+            }
         }
     }
 
@@ -146,6 +166,7 @@ class FaceAttendanceViewModel @Inject constructor(
         if (_uiState.value.isEnrolling) return
 
         viewModelScope.launch(Dispatchers.IO) {
+            preferencesManager.setFaceTemplatesCleared(false)
             val students = studentDao.getStudentsByClassroomOnce(classroomId)
             _uiState.update {
                 it.copy(
@@ -229,14 +250,37 @@ class FaceAttendanceViewModel @Inject constructor(
                                     )
                                 }
                                 tracker.recordHit(result.studentId, now) -> {
-                                    autoMarkPresent(result.studentId, result.name, existing, now)
-                                    overlays.add(
-                                        FaceOverlayBox(
-                                            face.boundingBox,
-                                            "${result.name} ✓ Present",
-                                            FaceOverlayState.JUST_MARKED
+                                    if (existing != null && existing.status != AttendanceStatus.PRESENT) {
+                                        // Require explicit teacher confirmation before overriding Absent/Late/Excused
+                                        if (_uiState.value.pendingOverrideConfirmation?.studentId != result.studentId) {
+                                            _uiState.update {
+                                                it.copy(
+                                                    pendingOverrideConfirmation = PendingAttendanceOverride(
+                                                        studentId = result.studentId,
+                                                        studentName = result.name,
+                                                        existingRecord = existing,
+                                                        timestampMs = now
+                                                    )
+                                                )
+                                            }
+                                        }
+                                        overlays.add(
+                                            FaceOverlayBox(
+                                                face.boundingBox,
+                                                "${result.name} (${existing.status.name})",
+                                                FaceOverlayState.CHECKING
+                                            )
                                         )
-                                    )
+                                    } else {
+                                        autoMarkPresent(result.studentId, result.name, existing, now)
+                                        overlays.add(
+                                            FaceOverlayBox(
+                                                face.boundingBox,
+                                                "${result.name} ✓ Present",
+                                                FaceOverlayState.JUST_MARKED
+                                            )
+                                        )
+                                    }
                                 }
                                 else -> {
                                     overlays.add(
@@ -326,6 +370,19 @@ class FaceAttendanceViewModel @Inject constructor(
 
     fun clearStatusMessage() {
         _uiState.update { it.copy(statusMessage = null) }
+    }
+
+    fun confirmPendingOverride() {
+        val pending = _uiState.value.pendingOverrideConfirmation ?: return
+        _uiState.update { it.copy(pendingOverrideConfirmation = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            autoMarkPresent(pending.studentId, pending.studentName, pending.existingRecord, System.currentTimeMillis())
+        }
+    }
+
+    fun dismissPendingOverride() {
+        tracker.reset()
+        _uiState.update { it.copy(pendingOverrideConfirmation = null) }
     }
 
     companion object {

@@ -56,6 +56,7 @@ data class StudentGradeSummary(
     val riskReasons: List<String>,
     val enrichmentReasons: List<String>,
     val tier: StudentTier,
+    val isGraded: Boolean = possiblePoints > 0
 )
 
 data class ClassGradeDistribution(

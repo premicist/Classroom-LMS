@@ -61,6 +61,7 @@ open class PreferencesManager @Inject constructor(@ApplicationContext private va
         val WEB_SCHEDULED_URL = stringPreferencesKey("web_scheduled_script_url")
         val WEB_PRACTICE_TOKEN = stringPreferencesKey("web_practice_token_enc")
         val WEB_SCHEDULED_TOKEN = stringPreferencesKey("web_scheduled_token_enc")
+        val FACE_TEMPLATES_CLEARED = booleanPreferencesKey("face_templates_cleared")
 
         private const val TOKEN_KEY_ALIAS = "classroom_lms_web_tokens"
         private const val AES_GCM_TRANSFORMATION = "AES/GCM/NoPadding"
@@ -250,6 +251,15 @@ open class PreferencesManager @Inject constructor(@ApplicationContext private va
         context.dataStore.edit { prefs ->
             prefs[clsKey] = studentClass.trim()
             prefs[secKey] = section.trim()
+        }
+    }
+
+    open val faceTemplatesClearedFlow: Flow<Boolean> = context.dataStore.data
+        .map { prefs -> prefs[FACE_TEMPLATES_CLEARED] ?: false }
+
+    open suspend fun setFaceTemplatesCleared(cleared: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[FACE_TEMPLATES_CLEARED] = cleared
         }
     }
 }

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -458,6 +459,29 @@ fun FaceAttendanceScreen(
                         )
                     }
                 }
+            }
+
+            uiState.pendingOverrideConfirmation?.let { pending ->
+                AlertDialog(
+                    onDismissRequest = { faceViewModel.dismissPendingOverride() },
+                    title = { Text("Confirm Attendance Change") },
+                    text = {
+                        Text(
+                            "${pending.studentName} is currently marked ${pending.existingRecord.status.name}. " +
+                                "Change their status to PRESENT?"
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { faceViewModel.confirmPendingOverride() }) {
+                            Text("Mark Present")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { faceViewModel.dismissPendingOverride() }) {
+                            Text("Keep ${pending.existingRecord.status.name}")
+                        }
+                    }
+                )
             }
 
             uiState.lastAutoMark?.let { last ->

@@ -65,15 +65,30 @@ object ClassroomAnalyticsEngine {
                             earnedPoints += (sub.score ?: 0.0)
                             possiblePoints += assign.maxPoints
                         }
+                        SubmissionStatus.SUBMITTED, SubmissionStatus.LATE -> {
+                            if (sub.score != null) {
+                                gradedCount++
+                                earnedPoints += sub.score
+                                possiblePoints += assign.maxPoints
+                            } else {
+                                pendingCount++
+                            }
+                        }
                         SubmissionStatus.MISSING -> {
                             missingCount++
                             possiblePoints += assign.maxPoints
                         }
-                        SubmissionStatus.PENDING, SubmissionStatus.SUBMITTED, SubmissionStatus.LATE -> {
+                        SubmissionStatus.PENDING -> {
                             pendingCount++
                         }
                     }
                 }
+            }
+
+            val hasAnyGradedWork = if (termWeightConfig.isEnabled) {
+                possiblePoints > 0
+            } else {
+                possiblePoints > 0
             }
 
             val percentage = if (termWeightConfig.isEnabled) {
@@ -96,7 +111,9 @@ object ClassroomAnalyticsEngine {
                     subs.forEach { s ->
                         val a = assignmentMap[s.assignmentId]
                         if (a != null) {
-                            if (s.status == SubmissionStatus.GRADED) {
+                            if (s.status == SubmissionStatus.GRADED ||
+                                ((s.status == SubmissionStatus.SUBMITTED || s.status == SubmissionStatus.LATE) && s.score != null)
+                            ) {
                                 pts += (s.score ?: 0.0)
                                 max += a.maxPoints
                             } else if (s.status == SubmissionStatus.MISSING) {
@@ -111,15 +128,21 @@ object ClassroomAnalyticsEngine {
                 val t2Score = calcCategoryPct(projectSubs)
                 val finalScore = calcCategoryPct(examSubs)
 
-                NebGradingEngine.calculateWeightedCompositeScore(t1Score, t2Score, finalScore, termWeightConfig)
+                if (hasAnyGradedWork) {
+                    NebGradingEngine.calculateWeightedCompositeScore(t1Score, t2Score, finalScore, termWeightConfig)
+                } else {
+                    0.0
+                }
             } else {
                 if (possiblePoints > 0) {
                     (earnedPoints / possiblePoints) * 100.0
-                } else 100.0
+                } else {
+                    0.0
+                }
             }
 
-            val letterGrade = NebGradingEngine.calculateLetterGrade(percentage)
-            val gpa = NebGradingEngine.calculateGpa(percentage)
+            val letterGrade = if (hasAnyGradedWork) NebGradingEngine.calculateLetterGrade(percentage) else "N/A"
+            val gpa = if (hasAnyGradedWork) NebGradingEngine.calculateGpa(percentage) else 0.0
 
             // Homework completion rate
             val hwTotal = studentHws.size
@@ -167,7 +190,8 @@ object ClassroomAnalyticsEngine {
                 isEnrichmentCandidate = tier == StudentTier.ENRICHMENT_NEEDED,
                 riskReasons = riskReasons,
                 enrichmentReasons = enrichmentReasons,
-                tier = tier
+                tier = tier,
+                isGraded = hasAnyGradedWork
             )
         }.sortedByDescending { it.percentage }
     }

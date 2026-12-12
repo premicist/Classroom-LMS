@@ -52,7 +52,11 @@ data class ExamEntity(
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index(value = ["examId"]), Index(value = ["studentId"])]
+    indices = [
+        Index(value = ["examId"]),
+        Index(value = ["studentId"]),
+        Index(value = ["examId", "studentId"], unique = true)
+    ]
 )
 data class ExamMarkEntity(
     @PrimaryKey(autoGenerate = true)

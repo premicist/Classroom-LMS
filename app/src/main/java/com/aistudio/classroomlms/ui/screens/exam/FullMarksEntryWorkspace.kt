@@ -1,4 +1,4 @@
-﻿package com.aistudio.classroomlms.ui.screens
+package com.aistudio.classroomlms.ui.screens
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
@@ -368,7 +368,8 @@ fun FullMarksEntryStudentCard(
                                     examId = exam.id,
                                     studentId = student.id,
                                     marksObtained = null,
-                                    isAbsent = true
+                                    isAbsent = true,
+                                    remarks = markRecord?.remarks.orEmpty()
                                 )
                             )
                         } else {
@@ -378,7 +379,8 @@ fun FullMarksEntryStudentCard(
                                     examId = exam.id,
                                     studentId = student.id,
                                     marksObtained = null,
-                                    isAbsent = false
+                                    isAbsent = false,
+                                    remarks = markRecord?.remarks.orEmpty()
                                 )
                             )
                         }
@@ -413,7 +415,8 @@ fun FullMarksEntryStudentCard(
                                             examId = exam.id,
                                             studentId = student.id,
                                             marksObtained = markDouble.coerceIn(0.0, exam.fullMarks),
-                                            isAbsent = false
+                                            isAbsent = false,
+                                            remarks = markRecord?.remarks.orEmpty()
                                         )
                                     )
                                 } else if (input.isEmpty()) {
@@ -423,7 +426,8 @@ fun FullMarksEntryStudentCard(
                                             examId = exam.id,
                                             studentId = student.id,
                                             marksObtained = null,
-                                            isAbsent = false
+                                            isAbsent = false,
+                                            remarks = markRecord?.remarks.orEmpty()
                                         )
                                     )
                                 }

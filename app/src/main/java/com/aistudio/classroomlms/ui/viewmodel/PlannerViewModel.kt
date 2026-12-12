@@ -279,7 +279,9 @@ class PlannerViewModel @Inject constructor(
 
     private fun cancelReminderNotification(lessonPlanId: Long) {
         val context = application
-        val intent = Intent(context, NotificationReceiver::class.java)
+        val intent = Intent(context, NotificationReceiver::class.java).apply {
+            action = "ACTION_SHOW_REMINDER"
+        }
         val pendingIntent = PendingIntent.getBroadcast(
             context,
             lessonPlanId.toInt(),
@@ -288,6 +290,7 @@ class PlannerViewModel @Inject constructor(
         )
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         alarmManager.cancel(pendingIntent)
+        pendingIntent.cancel()
         SafeLogger.d("PlannerViewModel", "Cancelled reminder for lesson plan $lessonPlanId")
     }
 
@@ -300,6 +303,7 @@ class PlannerViewModel @Inject constructor(
 
     fun deleteLessonPlan(plan: LessonPlanEntity) {
         viewModelScope.launch {
+            cancelReminderNotification(plan.id)
             plannerDao.deleteLessonPlan(plan)
             showToast("Lesson plan deleted")
         }

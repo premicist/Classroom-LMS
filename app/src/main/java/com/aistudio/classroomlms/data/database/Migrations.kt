@@ -254,4 +254,30 @@ object Migrations {
             db.execSQL("CREATE INDEX IF NOT EXISTS `index_web_submissions_submittedAt` ON `web_submissions` (`submittedAt`)")
         }
     }
+
+    val MIGRATION_16_17 = object : Migration(16, 17) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // Keep the most recently updated row (highest updatedAt, tie-break on highest id)
+            db.execSQL(
+                """
+                DELETE FROM `exam_marks`
+                WHERE `id` NOT IN (
+                    SELECT `id` FROM `exam_marks` AS m1
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM `exam_marks` AS m2
+                        WHERE m2.`examId` = m1.`examId`
+                          AND m2.`studentId` = m1.`studentId`
+                          AND (
+                              m2.`updatedAt` > m1.`updatedAt`
+                              OR (m2.`updatedAt` = m1.`updatedAt` AND m2.`id` > m1.`id`)
+                          )
+                    )
+                )
+                """.trimIndent()
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_exam_marks_examId_studentId` ON `exam_marks` (`examId`, `studentId`)"
+            )
+        }
+    }
 }

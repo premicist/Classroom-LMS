@@ -126,6 +126,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 database.studentFaceEmbeddingDao().deleteAll()
+                preferencesManager.setFaceTemplatesCleared(true)
                 _uiState.update { it.copy(userNotificationMessage = "All face recognition templates deleted.") }
             } catch (e: Exception) {
                 _uiState.update { it.copy(userNotificationMessage = "Failed to delete face templates.") }

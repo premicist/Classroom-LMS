@@ -248,6 +248,20 @@ class WebReviewViewModel @Inject constructor(
         val token = if (submission.sourceType == "PRACTICE") state.practiceToken else state.scheduledToken
 
         viewModelScope.launch {
+            val numericMark = grade.trim().toDoubleOrNull()
+            if (targetExamId != null && targetStudentId != null && numericMark != null) {
+                val targetExam = examDao.getAllExamsOnce().find { it.id == targetExamId }
+                if (targetExam != null && (numericMark < 0.0 || numericMark > targetExam.fullMarks)) {
+                    _uiState.update {
+                        it.copy(
+                            isSavingGrade = false,
+                            errorMessage = "Mark $numericMark is out of range (0–${targetExam.fullMarks}) for ${targetExam.title}."
+                        )
+                    }
+                    return@launch
+                }
+            }
+
             _uiState.update { it.copy(isSavingGrade = true, statusMessage = null, errorMessage = null) }
             val sheetRes = webSyncRepository.saveGradeToSheet(
                 scriptUrl = scriptUrl,
@@ -257,31 +271,28 @@ class WebReviewViewModel @Inject constructor(
                 remarks = remarks
             )
 
-            if (targetExamId != null && targetStudentId != null) {
-                val numericMark = grade.trim().toDoubleOrNull()
-                if (numericMark != null) {
-                    val existing = examDao.getMarksForExamOnce(targetExamId)
-                        .find { it.studentId == targetStudentId }
-                    if (existing != null) {
-                        examDao.updateMark(
-                            existing.copy(
-                                marksObtained = numericMark,
-                                remarks = remarks.trim(),
-                                isAbsent = false,
-                                updatedAt = System.currentTimeMillis()
-                            )
+            if (targetExamId != null && targetStudentId != null && numericMark != null) {
+                val existing = examDao.getMarksForExamOnce(targetExamId)
+                    .find { it.studentId == targetStudentId }
+                if (existing != null) {
+                    examDao.updateMark(
+                        existing.copy(
+                            marksObtained = numericMark,
+                            remarks = remarks.trim(),
+                            isAbsent = false,
+                            updatedAt = System.currentTimeMillis()
                         )
-                    } else {
-                        examDao.insertMark(
-                            ExamMarkEntity(
-                                examId = targetExamId,
-                                studentId = targetStudentId,
-                                marksObtained = numericMark,
-                                remarks = remarks.trim(),
-                                isAbsent = false
-                            )
+                    )
+                } else {
+                    examDao.insertMark(
+                        ExamMarkEntity(
+                            examId = targetExamId,
+                            studentId = targetStudentId,
+                            marksObtained = numericMark,
+                            remarks = remarks.trim(),
+                            isAbsent = false
                         )
-                    }
+                    )
                 }
             }
 
