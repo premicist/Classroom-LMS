@@ -44,7 +44,13 @@ jobs:
       - name: Verify Keystore
         env:
           KEYSTORE_PATH: ${{ steps.write_file.outputs.filePath }}
-        run: test -s "$KEYSTORE_PATH" || { echo "Keystore file missing at $KEYSTORE_PATH"; exit 1; }
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_PATH" || { echo "Keystore file was not decoded"; exit 1; }
+          test -s "$KEYSTORE_PATH" || { echo "Keystore file missing at $KEYSTORE_PATH"; exit 1; }
+          test -n "$STORE_PASSWORD" || { echo "STORE_PASSWORD secret is missing"; exit 1; }
+          test -n "$KEY_PASSWORD" || { echo "KEY_PASSWORD secret is missing"; exit 1; }
 
       # 2. Build Signed Release APK (direct flavor — self-update enabled)
       - name: Build Release APK
@@ -54,20 +60,46 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew assembleDirectRelease
 
-      # 3. Calculate SHA-256 for In-App Verification
+      # 3. Ensure Gradle output is signed, then calculate SHA-256
       - name: Generate Checksum
         id: checksum
+        env:
+          KEYSTORE_PATH: ${{ steps.write_file.outputs.filePath }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          APK_PATH="app/build/outputs/apk/direct/release/app-direct-release.apk"
-          if [ -f "$APK_PATH" ]; then
-            SHA256=$(sha256sum "$APK_PATH" | awk '{print $1}')
-            echo "sha256=$SHA256" >> $GITHUB_OUTPUT
-            echo "Built APK SHA-256: $SHA256"
-          else
-            echo "❌ Release APK not found at $APK_PATH"
-            ls -R app/build/outputs/apk 2>/dev/null || true
-            exit 1
+          set -euo pipefail
+
+          OUTPUT_DIR="app/build/outputs/apk/direct/release"
+          APK_PATH="$OUTPUT_DIR/app-direct-release.apk"
+          UNSIGNED_APK="$OUTPUT_DIR/app-direct-release-unsigned.apk"
+
+          if [ -f "$UNSIGNED_APK" ]; then
+            APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+            test -n "$APKSIGNER" || { echo "Android apksigner not found"; exit 1; }
+
+            KEY_ALIAS="${KEY_ALIAS:-upload}"
+            "$APKSIGNER" sign \
+              --ks "$KEYSTORE_PATH" \
+              --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass "env:STORE_PASSWORD" \
+              --key-pass "env:KEY_PASSWORD" \
+              --out "$APK_PATH" \
+              "$UNSIGNED_APK"
+
+            echo "Signed unsigned Gradle output with apksigner"
           fi
+
+          test -f "$APK_PATH" || { echo "Release APK not found at $APK_PATH"; ls -R app/build/outputs/apk 2>/dev/null || true; exit 1; }
+
+          APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          test -n "$APKSIGNER" || { echo "Android apksigner not found"; exit 1; }
+          "$APKSIGNER" verify --verbose "$APK_PATH"
+
+          SHA256=$(sha256sum "$APK_PATH" | awk '{print $1}')
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "Built APK SHA-256: $SHA256"
 
       # 4. Create GitHub Release & Upload APK
       - name: Create GitHub Release
