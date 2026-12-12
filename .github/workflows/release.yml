@@ -78,17 +78,3 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      # 5. Push to Firebase App Distribution (Optional secondary channel)
-      - name: Upload to Firebase App Distribution
-        if: env.FIREBASE_APP_ID != '' && env.FIREBASE_TOKEN != ''
-        uses: wzieba/Firebase-App-Distribution-Github-Action@v1
-        with:
-          appId: ${{ secrets.FIREBASE_APP_ID }}
-          token: ${{ secrets.FIREBASE_TOKEN }}
-          file: app/build/outputs/apk/direct/release/app-direct-release.apk
-          groups: "testers"
-          releaseNotes: "New update available via Firebase App Distribution."
-        env:
-          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
-          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
