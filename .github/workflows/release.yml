@@ -104,7 +104,7 @@ jobs:
       # 4. Create GitHub Release & Upload APK
       - name: Create GitHub Release
         id: create_release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: app/build/outputs/apk/direct/release/app-direct-release.apk
           name: Classroom LMS ${{ github.ref_name }}
