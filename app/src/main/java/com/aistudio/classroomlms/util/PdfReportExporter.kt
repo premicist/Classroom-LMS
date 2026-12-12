@@ -86,9 +86,10 @@ object PdfReportExporter {
         summary: StudentGradeSummary,
         classTitle: String
     ) {
+        var document: PdfDocument? = null
         try {
-            val document = PdfDocument()
-            
+            document = PdfDocument()
+
             val paint = Paint().apply {
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
                 textSize = BODY_SIZE
@@ -183,6 +184,7 @@ object PdfReportExporter {
                 document.writeTo(out)
             }
             document.close()
+            document = null
 
             val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
@@ -196,6 +198,8 @@ object PdfReportExporter {
         } catch (e: Exception) {
             SafeLogger.e("PdfReportExporter", "PDF export error", e)
             Toast.makeText(context, "Failed to export PDF", Toast.LENGTH_SHORT).show()
+        } finally {
+            try { document?.close() } catch (_: Exception) {}
         }
     }
 
@@ -237,8 +241,9 @@ object PdfReportExporter {
         record: DisciplineRecordEntity,
         classroomName: String
     ) {
+        var document: PdfDocument? = null
         try {
-            val document = PdfDocument()
+            document = PdfDocument()
 
             val paint = Paint().apply {
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
@@ -350,6 +355,7 @@ object PdfReportExporter {
                 document.writeTo(out)
             }
             document.close()
+            document = null
 
             val uri: Uri = FileProvider.getUriForFile(
                 context,
@@ -369,6 +375,8 @@ object PdfReportExporter {
         } catch (e: Exception) {
             SafeLogger.e("PdfReportExporter", "PDF export error", e)
             Toast.makeText(context, "Failed to export incident slip: ${e.message}", Toast.LENGTH_SHORT).show()
+        } finally {
+            try { document?.close() } catch (_: Exception) {}
         }
     }
 
@@ -561,8 +569,9 @@ object PdfReportExporter {
             context: Context,
             report: AttendanceReport
         ) {
+            var document: PdfDocument? = null
             try {
-                val document = PdfDocument()
+                document = PdfDocument()
 
                 val titlePaint = Paint().apply {
                     isAntiAlias = true
@@ -808,6 +817,7 @@ object PdfReportExporter {
                     document.writeTo(out)
                 }
                 document.close()
+                document = null
 
                 val uri: Uri = FileProvider.getUriForFile(
                     context,
@@ -828,6 +838,8 @@ object PdfReportExporter {
             } catch (e: Exception) {
                 SafeLogger.e("PdfReportExporter", "PDF export error", e)
                 Toast.makeText(context, "Failed to export roll sheet: ${e.message}", Toast.LENGTH_LONG).show()
+            } finally {
+                try { document?.close() } catch (_: Exception) {}
             }
         }
 
@@ -863,8 +875,9 @@ object PdfReportExporter {
             plans: List<LessonPlanEntity>,
             sessions: List<LessonPlanSessionEntity>
         ) {
+            var document: PdfDocument? = null
             try {
-                val document = PdfDocument()
+                document = PdfDocument()
                 val pageW = 842 // Landscape A4
                 val pageH = 595
                 val margin = 32f
@@ -924,9 +937,9 @@ object PdfReportExporter {
                 var y = margin
 
                 fun newPage() {
-                    document.finishPage(page)
+                    document?.finishPage(page)
                     pageNumber++
-                    page = document.startPage(PdfDocument.PageInfo.Builder(pageW, pageH, pageNumber).create())
+                    page = checkNotNull(document).startPage(PdfDocument.PageInfo.Builder(pageW, pageH, pageNumber).create())
                     canvas = page.canvas
                     y = margin
                 }
@@ -1051,6 +1064,7 @@ object PdfReportExporter {
                 val file = File(reportsDir, "LessonPlanMatrix_${safeName}_${System.currentTimeMillis()}.pdf")
                 FileOutputStream(file).use { out -> document.writeTo(out) }
                 document.close()
+                document = null
 
                 val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
@@ -1063,6 +1077,8 @@ object PdfReportExporter {
             } catch (e: Exception) {
                 SafeLogger.e("PdfReportExporter", "PDF export error", e)
                 Toast.makeText(context, "Failed to export lesson plan PDF: ${e.message}", Toast.LENGTH_LONG).show()
+            } finally {
+                try { document?.close() } catch (_: Exception) {}
             }
         }
 }
