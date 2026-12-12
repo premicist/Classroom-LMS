@@ -97,16 +97,17 @@ fun WebReviewTab(
         }
     }
 
-    if (state.selectedSubmission != null) {
+    state.selectedSubmission?.let { selected ->
         WebSubmissionReviewDialog(
-            submission = state.selectedSubmission!!,
+            submission = selected,
             exams = state.classroomExams,
             students = state.classroomStudents,
             isSaving = state.isSavingGrade,
+            errorMessage = state.errorMessage,
             onDismiss = { webViewModel.closeSubmission() },
             onSave = { grade, remarks, examId, studentId ->
                 webViewModel.saveGradeAndOptionalExamMark(
-                    submission = state.selectedSubmission!!,
+                    submission = selected,
                     grade = grade,
                     remarks = remarks,
                     targetExamId = examId,
@@ -442,6 +443,7 @@ private fun WebSubmissionReviewDialog(
     exams: List<ExamEntity>,
     students: List<StudentEntity>,
     isSaving: Boolean,
+    errorMessage: String? = null,
     onDismiss: () -> Unit,
     onSave: (grade: String, remarks: String, examId: Long?, studentId: Long?) -> Unit
 ) {
@@ -510,13 +512,28 @@ private fun WebSubmissionReviewDialog(
                     tonalElevation = 3.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
                             .imePadding()
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        if (!errorMessage.isNullOrBlank()) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = errorMessage,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
                         Button(
                             onClick = {
                                 onSave(

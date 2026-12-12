@@ -13,7 +13,9 @@ import com.aistudio.classroomlms.data.entity.ExamMarkEntity
 import com.aistudio.classroomlms.data.entity.StudentEntity
 import com.aistudio.classroomlms.data.entity.WebSubmissionEntity
 import com.aistudio.classroomlms.data.repository.WebExamSyncRepository
+import com.aistudio.classroomlms.util.SafeLogger
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -250,69 +252,94 @@ class WebReviewViewModel @Inject constructor(
         val token = if (submission.sourceType == "PRACTICE") state.practiceToken else state.scheduledToken
 
         viewModelScope.launch {
-            val numericMark = grade.trim().toDoubleOrNull()
-            if (targetExamId != null && targetStudentId != null && numericMark != null) {
-                val targetExam = withContext(Dispatchers.IO) {
-                    examDao.getAllExamsOnce().find { it.id == targetExamId }
-                }
-                if (targetExam != null && (numericMark < 0.0 || numericMark > targetExam.fullMarks)) {
-                    _uiState.update {
-                        it.copy(
-                            isSavingGrade = false,
-                            errorMessage = "Mark $numericMark is out of range (0–${targetExam.fullMarks}) for ${targetExam.title}."
-                        )
+            try {
+                val numericMark = grade.trim().toDoubleOrNull()
+                if (targetExamId != null && targetStudentId != null && numericMark != null) {
+                    val targetExam = withContext(Dispatchers.IO) {
+                        examDao.getAllExamsOnce().find { it.id == targetExamId }
                     }
-                    return@launch
-                }
-            }
-
-            _uiState.update { it.copy(isSavingGrade = true, statusMessage = null, errorMessage = null) }
-            val sheetRes = webSyncRepository.saveGradeToSheet(
-                scriptUrl = scriptUrl,
-                token = token,
-                submission = submission,
-                grade = grade,
-                remarks = remarks
-            )
-
-            if (targetExamId != null && targetStudentId != null && numericMark != null) {
-                withContext(Dispatchers.IO) {
-                    val existing = examDao.getMarksForExamOnce(targetExamId)
-                        .find { it.studentId == targetStudentId }
-                    if (existing != null) {
-                        examDao.updateMark(
-                            existing.copy(
-                                marksObtained = numericMark,
-                                remarks = remarks.trim(),
-                                isAbsent = false,
-                                updatedAt = System.currentTimeMillis()
+                    if (targetExam != null && (numericMark < 0.0 || numericMark > targetExam.fullMarks)) {
+                        _uiState.update {
+                            it.copy(
+                                isSavingGrade = false,
+                                errorMessage = "Mark $numericMark is out of range (0–${targetExam.fullMarks}) for ${targetExam.title}."
                             )
-                        )
+                        }
+                        return@launch
+                    }
+                }
+
+                _uiState.update { it.copy(isSavingGrade = true, statusMessage = null, errorMessage = null) }
+                val sheetRes = webSyncRepository.saveGradeToSheet(
+                    scriptUrl = scriptUrl,
+                    token = token,
+                    submission = submission,
+                    grade = grade,
+                    remarks = remarks
+                )
+
+                var examSaveError: String? = null
+                if (targetExamId != null && targetStudentId != null && numericMark != null) {
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            val existing = examDao.getMarksForExamOnce(targetExamId)
+                                .find { it.studentId == targetStudentId }
+                            if (existing != null) {
+                                examDao.updateMark(
+                                    existing.copy(
+                                        marksObtained = numericMark,
+                                        remarks = remarks.trim(),
+                                        isAbsent = false,
+                                        updatedAt = System.currentTimeMillis()
+                                    )
+                                )
+                            } else {
+                                examDao.insertMark(
+                                    ExamMarkEntity(
+                                        examId = targetExamId,
+                                        studentId = targetStudentId,
+                                        marksObtained = numericMark,
+                                        remarks = remarks.trim(),
+                                        isAbsent = false
+                                    )
+                                )
+                            }
+                        }
+                    }.onFailure { err ->
+                        SafeLogger.e("WebReviewViewModel", "Failed to save exam mark locally", err)
+                        examSaveError = err.message ?: "Failed to save mark to Exam Markbook."
+                    }
+                }
+
+                sheetRes.onSuccess {
+                    if (examSaveError != null) {
+                        _uiState.update {
+                            it.copy(
+                                isSavingGrade = false,
+                                errorMessage = "Saved to Sheet, but Exam Markbook update failed: $examSaveError"
+                            )
+                        }
                     } else {
-                        examDao.insertMark(
-                            ExamMarkEntity(
-                                examId = targetExamId,
-                                studentId = targetStudentId,
-                                marksObtained = numericMark,
-                                remarks = remarks.trim(),
-                                isAbsent = false
+                        _uiState.update {
+                            it.copy(
+                                isSavingGrade = false,
+                                selectedSubmission = null,
+                                errorMessage = null,
+                                statusMessage = "Saved grade to Google Sheet" +
+                                    if (targetExamId != null && numericMark != null) " & Exam Markbook." else "."
                             )
-                        )
+                        }
+                    }
+                }.onFailure { err ->
+                    _uiState.update {
+                        it.copy(isSavingGrade = false, errorMessage = err.message ?: "Failed to save grade")
                     }
                 }
-            }
-
-            sheetRes.onSuccess {
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                SafeLogger.e("WebReviewViewModel", "Unexpected error saving web review grade", e)
                 _uiState.update {
-                    it.copy(
-                        isSavingGrade = false,
-                        statusMessage = "Saved grade to Google Sheet" +
-                            if (targetExamId != null && grade.trim().toDoubleOrNull() != null) " & Exam Markbook." else "."
-                    )
-                }
-            }.onFailure { err ->
-                _uiState.update {
-                    it.copy(isSavingGrade = false, errorMessage = err.message ?: "Failed to save grade")
+                    it.copy(isSavingGrade = false, errorMessage = e.message ?: "Unexpected error while saving grade.")
                 }
             }
         }
